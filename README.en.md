@@ -8,7 +8,9 @@ Draw multi-level maps in your browser and compare travel times and sight lines f
 
 ## Try the arrivals hall
 
-On first launch, choose **Try the arrivals hall**. From an existing map, open **Analysis → Sample** in the top bar. The sample runs separately. Choose **Exit sample** to return to your project.
+**Quick start** appears on the first visit to a blank canvas. Reopen it anytime from the drawing toolbar, or choose **••• → Quick start** on smaller screens. Press `Esc` or click × to return to the canvas.
+
+Choose **Try the arrivals hall** or open **Analysis → Sample**. The sample runs separately. Choose **Exit sample** to return to your project.
 
 1. Under **Routes**, select **South entry**. The top of the panel shows times for both loads and highlights the current one.
 2. Select **East entry** and expand **Legs & timing** to see the distance between turns. Press **Play** or drag the timeline to a point where the route changes color.
@@ -39,7 +41,7 @@ Press `F` or click **Fit** to bring the current floor back into view. Press `0` 
 <details>
 <summary>Where are the controls on smaller screens?</summary>
 
-The top bar keeps Save JSON, Open and Analysis visible. Use **•••** for image exports, reference images, undo, redo, clear, help and language. Tap **Floors**, **Colors** or **Options** to open a panel, then tap the canvas to close it. Use two fingers to pan and zoom.
+The top bar keeps Save JSON, Open and Analysis visible. Use **•••** for image exports, reference images, undo, redo, clear, Quick start, help and language. Tap **Floors**, **Colors** or **Options** to open a panel, then tap the canvas to close it. Use two fingers to pan and zoom.
 
 ![Phone layout and start panel](docs/images/compact-en.png)
 

@@ -66,6 +66,7 @@ const EN: Record<string, string> = {
   "保存工程": "Save JSON",
   "打开": "Open",
   "快速上手与快捷键 (?)": "Quick start and shortcuts (?)",
+  "快速上手": "Quick start",
   "快速上手与快捷键": "Quick start and shortcuts",
   "适应当前楼层内容 (F)": "Fit current floor (F)",
   "全图": "Fit",

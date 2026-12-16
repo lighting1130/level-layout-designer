@@ -170,7 +170,7 @@ interface Actions {
   trySample: () => void;
 }
 
-function startContent(help: boolean) {
+function startContent(help: boolean, automatic = false) {
   const label = tr("关闭", "Close");
   const groups = [
     [tr("绘图工具", "Draw"), tr("画笔、橡皮、框选、图形", "Brush, eraser, select, shape"), "B · E · V · G"],
@@ -192,8 +192,8 @@ function startContent(help: boolean) {
       <path d="M8 28V11H21V26H31" stroke="#86e3ce" stroke-width="3" fill="none" stroke-linejoin="round"/>
       <circle cx="8" cy="28" r="3.5" fill="#fff"/><circle cx="31" cy="26" r="3.5" fill="#ffd488"/>
     </svg>
-    <div><h2>${help ? tr("快速上手与快捷键", "Quick start and shortcuts") : tr("开始绘制关卡", "Start a layout")}</h2>
-    <p>${tr("选一个起点，或直接在网格上绘制。", "Pick a starting point or draw directly on the grid.")}</p></div>
+    <div><h2>${help ? tr("快速上手与快捷键", "Quick start and shortcuts") : tr("快速上手", "Quick start")}</h2>
+    <p>${automatic ? tr("选一个起点，或直接在网格上绘制。", "Pick a starting point or draw directly on the grid.") : tr("继续绘制当前地图，或试用独立示例。", "Continue your map or try a separate sample.")}</p></div>
     <button class="ws-x" data-key="close" aria-label="${label}" title="${label}">×</button>
   </div>
   <button class="ws-map" data-key="trySample">
@@ -218,7 +218,7 @@ function startContent(help: boolean) {
     <p>${tr("在关卡分析中选择「动线 → 新建动线」，逐点单击，按 Enter 完成。右键退回一点。", "In Analysis, choose Routes → Draw route. Click points, right-click to go back and press Enter to finish.")}</p>
     <div class="ws-actions"><button data-key="sample">${tr("打开可编辑的航站楼工程", "Open editable sample")}</button>
     <a href="https://github.com/lighting1130/level-layout-designer/blob/main/README${getLang() === "en" ? ".en" : ""}.md" target="_blank" rel="noopener noreferrer">${tr("完整说明 ↗", "Full guide ↗")}</a></div>`
-      : `<p class="ws-tip">${tr("滚轮缩放 · 空格拖动平移 · 按 ? 查看帮助", "Scroll to zoom · Space + drag to pan · ? for help")}</p>`
+      : `<p class="ws-tip">${automatic ? tr("关闭后，可从工具栏再次打开「快速上手」。", "Reopen Quick start from the toolbar anytime.") : tr("按 Esc 或点击面板外侧返回画布", "Press Esc or click outside to return to the canvas")}</p>`
   }`;
 }
 
@@ -242,14 +242,24 @@ export function installStart(actions: Actions, empty: boolean) {
       if (key !== "close") actions[key as keyof Actions]();
     };
   }
-  function help() {
+  // Only the automatic first visit depends on SEEN. A manual visit is modal so
+  // dismissing it with Esc or a click cannot also edit the drawing underneath.
+  function showPanel(shortcuts: boolean) {
+    if (document.querySelector("dialog[open]")) return;
     hide();
-    const d = makeDialog(tr("快速上手与快捷键", "Quick start and shortcuts"));
-    d.id = "workspace-help";
-    d.innerHTML = startContent(true);
+    const d = makeDialog(shortcuts ? tr("快速上手与快捷键", "Quick start and shortcuts") : tr("快速上手", "Quick start"));
+    d.id = shortcuts ? "workspace-help" : "workspace-start";
+    d.innerHTML = startContent(shortcuts);
     wire(d, () => d.close());
+    d.addEventListener("click", (event) => {
+      if (event.target !== d) return;
+      const b = d.getBoundingClientRect();
+      if (event.clientX < b.left || event.clientX > b.right || event.clientY < b.top || event.clientY > b.bottom) d.close();
+    });
     d.showModal();
   }
+  const help = () => showPanel(true);
+  byId("btn-start").onclick = () => showPanel(false);
   byId("btn-help").onclick = help;
   let seen = false;
   try {
@@ -261,7 +271,7 @@ export function installStart(actions: Actions, empty: boolean) {
     intro = document.createElement("section");
     intro.id = "workspace-start";
     intro.className = "ws-dialog";
-    intro.innerHTML = startContent(false);
+    intro.innerHTML = startContent(false, true);
     wire(intro, hide);
     document.body.append(intro);
     document.addEventListener(
@@ -284,7 +294,7 @@ export function installStart(actions: Actions, empty: boolean) {
     hide,
     help,
     relabel: () => {
-      if (intro) intro.innerHTML = startContent(false);
+      if (intro) intro.innerHTML = startContent(false, true);
     },
   };
 }

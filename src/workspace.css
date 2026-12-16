@@ -22,7 +22,10 @@
 dialog.ws-dialog::backdrop {
   background: #08101ab0;
 }
-#workspace-start {
+dialog#workspace-start {
+  width: min(460px, calc(100vw - 28px));
+}
+section#workspace-start {
   position: fixed;
   z-index: 5;
   top: 48%;
@@ -193,7 +196,7 @@ dialog.ws-dialog::backdrop {
   color: #b9e6e0;
 }
 @media (max-width: 960px), (max-height: 740px) {
-  #workspace-start {
+  section#workspace-start {
     top: 51%;
     left: calc(50% + 22px);
     width: min(438px, calc(100vw - 94px));
@@ -250,7 +253,7 @@ dialog.ws-dialog::backdrop {
   }
 }
 @media (max-height: 415px) {
-  #workspace-start {
+  section#workspace-start {
     display: none;
   }
 }
