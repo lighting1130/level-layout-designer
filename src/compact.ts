@@ -17,7 +17,7 @@ export function installCompactLayout() {
     parent.append(b);
     return b;
   }
-  const more = button(toolbar, "btn-export-image btn-image btn-undo btn-redo btn-clear btn-help btn-lang");
+  const more = button(toolbar, "btn-export-image btn-image btn-undo btn-redo btn-clear btn-start btn-help btn-lang");
   more.id = "toolbar-more";
   more.textContent = "•••";
   const tabs = {
