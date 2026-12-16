@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import { build } from "esbuild";
+import { fileURLToPath } from "node:url";
+
+const mod = await build({
+  entryPoints: [fileURLToPath(new URL("../src/analysis/visit-curve.ts", import.meta.url))],
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  write: false,
+});
+const { visitCurve } = await import(
+  "data:text/javascript;base64," + Buffer.from(mod.outputFiles[0].contents).toString("base64")
+);
+
+const span = (from, to) => [{ from, to }];
+function curve({
+  duration = 10,
+  weight = 0,
+  hp = 100,
+  events = [],
+  tracks = {},
+  outcome = "complete",
+  threshold = 75,
+} = {}) {
+  let reads = 0;
+  const result = visitCurve(
+    {
+      duration,
+      events,
+      tracks: { spot: [], seen: [], heard: [], loot: [], fight: [], chase: [], ...tracks },
+      outcome,
+      at(time) {
+        assert.equal(time, 0);
+        reads++;
+        return { weight, hp };
+      },
+    },
+    threshold,
+  );
+  assert.equal(reads, 1);
+  assert.equal(result.points[0].time, 0);
+  assert.equal(result.points.at(-1).time, duration);
+  assert.ok(
+    result.points.every((p, i) => p.score >= 0 && p.score <= 100 && (!i || p.time > result.points[i - 1].time)),
+  );
+  assert.ok(result.average >= 0 && result.average <= result.peak + 1e-9);
+  assert.ok(result.calmSeconds >= 0 && result.calmSeconds <= duration + 1e-9);
+  return result;
+}
+
+const quiet = curve();
+assert.equal(quiet.peakTime, 0);
+assert.equal(quiet.calmSeconds, 10);
+assert.ok(quiet.peak < 30);
+const startingFight = curve({ tracks: { fight: span(0, 2) } });
+assert.ok(startingFight.peak > 70);
+assert.equal(startingFight.peakTime, 0);
+assert.ok(startingFight.calmSeconds > 4 && startingFight.calmSeconds < 8);
+assert.ok(curve({ tracks: { chase: span(0, 2) } }).peak < startingFight.peak);
+
+const encounter = {
+  tracks: { heard: span(1, 4), seen: span(1.33, 4), chase: span(1.33, 3), fight: span(3, 4) },
+  events: [
+    { time: 3, kind: "fight", hp: 100 },
+    { time: 4, kind: "defeat", hp: 50 },
+  ],
+};
+const during = curve(encounter);
+const at = (c, t) => c.points.find((p) => Math.abs(p.time - t) < 1e-9);
+assert.deepEqual(during, curve(encounter));
+assert.equal(at(during, 1).score, quiet.peak);
+assert.equal(at(during, 1.33).reason, "chase");
+assert.ok(at(during, 3).score > 50 && at(during, 3).score < at(during, 4).score);
+assert.equal(during.peakTime, 4);
+assert.ok(at(during, 4.5).score > at(during, 6).score);
+assert.ok(at(during, 10).score < 30);
+assert.ok(at(during, 10).score > quiet.peak);
+
+// Apply search pressure before the actual pickup. A threshold crossing affects
+// only subsequent samples, even when the source events are the same otherwise.
+const loot = (weight) =>
+  curve({ weight: 64, tracks: { loot: span(1, 2) }, events: [{ time: 2, kind: "pickup", weight }] });
+const light = loot(74),
+  heavy = loot(75);
+assert.ok(at(heavy, 2).score > at(heavy, 0).score);
+assert.equal(at(light, 2).score, at(heavy, 2).score);
+assert.ok(at(heavy, 8).score > at(light, 8).score);
+assert.ok(curve({ weight: 75 }).peak > curve({ weight: 74 }).peak);
+assert.ok(curve({ weight: 0, threshold: 0 }).peak > quiet.peak);
+assert.ok(curve({ hp: 30 }).peak > quiet.peak);
+
+const down = curve({ duration: 3.14, outcome: "down", events: [{ kind: "down", hp: 0, time: 3.14 }] });
+assert.equal(down.peak, 100);
+assert.equal(down.peakTime, 3.14);
+assert.equal(curve({ duration: 0, outcome: "down" }).average, 100);
+assert.equal(curve({ duration: 0 }).calmSeconds, 0);
+const long = curve({ duration: 1e6, tracks: { fight: span(1000.33, 1002.7) } });
+assert.equal(long.peakTime, 1002.7);
+assert.ok(long.points.length < 1550);
+assert.ok(long.calmSeconds > 999990);
+console.log("Visit tension scores, state transitions, load, recovery and replay timing passed.");

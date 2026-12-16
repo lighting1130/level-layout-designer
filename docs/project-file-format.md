@@ -97,9 +97,14 @@
 | `route` / `area` | 玩家动线 ID 和 POI 区域 ID。空字符串表示未指定动线或按全程计时。导入时清除无效引用，巡逻线不能用作玩家动线 |
 | `existing` | 默认 `true`，纳入地图中启用的敌人和标为物资的图标 |
 | `radius` / `search` | 搜索半径 0.1–100 米，默认 2 米。每件搜索耗时 0–60 秒，默认 1.5 秒 |
+| `combat` / `pursuit` / `dynamicLoad` | 分别控制交战、追击和拾取后动态负重。三个布尔值独立保存，缺省均为 `true` |
+| `fightSeconds` / `chaseSeconds` | 基础交战时长默认 1.6 秒，失去感知后继续追击的时长默认 3 秒。两项均为 0.1–30 秒 |
+| `loads` | 每件物资增加的负重，单位为百分点，各项范围 0–100。默认值为补给 `supplies` 8、医疗 `medical` 6、零件 `parts` 12、贵重品 `valuable` 10、钥匙 `key` 1 |
 | `rules` | 按 `early`、`mid`、`late` 分别保存 `enemy`、`elite`、`loot`、`rare`。依次为敌人出现率、随机敌人中队长占比、物资出现率、稀有率，均为 0–100 的百分数 |
 | `points` | 额外布置的候选点数组，默认空。每项含稳定的 `id`、世界坐标 `x` 和 `y`、类别 `kind` 与类型 `type` |
 
 `kind` 为 `enemy` 时，`type` 可选 `scavenger`、`scout`、`guard`、`elite`。为 `loot` 时可选 `supplies`、`medical`、`parts`、`valuable`、`key`。两类都可填 `random`。导入时跳过 ID 重复、坐标无效或类别未知的点，未知类型按 `random` 处理。
 
-单局抽取结果和时间线按设置重算。回放进度和批量统计不写入工程，逐局数据可另存 CSV。默认概率和统计口径见[进场模拟说明](analysis.md#进场模拟poi-runs)，字段定义见 [visit-types.ts](../src/analysis/visit-types.ts)。
+起始负重沿用同层的 `analysis.weight`，高负重阈值沿用 `analysis.profile.threshold`。每次拾取完成后才累加负重，最高 500%。本局结束时的负重不会覆盖起始值。旧工程缺少新增设置时会补上默认值。若需对照原有的动线与搜索计时，可同时关闭交战、追击和动态负重。
+
+每局的物资、敌人、时间线和紧张与放松曲线按设置重算。回放进度、局内生命值和批量统计不写入工程。单局曲线可保存为 SVG，批量汇总和曲线采样点可分别导出 CSV。默认概率和统计口径见[进场模拟说明](analysis.md#进场模拟poi-runs)，字段定义见 [visit-types.ts](../src/analysis/visit-types.ts)。

@@ -19,6 +19,22 @@ const { example, normalizeVisit, rollVisit, sanitizeAnalysis, visitCandidates } 
 const base = normalizeVisit();
 assert.deepEqual(sanitizeAnalysis({}).visit, base);
 assert.deepEqual([base.stage, base.existing, base.radius, base.search], ["mid", true, 2, 1.5]);
+assert.deepEqual([base.combat, base.pursuit, base.dynamicLoad], [true, true, true]);
+assert.deepEqual(base.loads, { supplies: 8, medical: 6, parts: 12, valuable: 10, key: 1 });
+const custom = normalizeVisit({
+  combat: false,
+  pursuit: false,
+  dynamicLoad: false,
+  chaseSeconds: -1,
+  fightSeconds: 100,
+  loads: { supplies: 0, medical: NaN, parts: 200, valuable: 9.5, key: -2 },
+});
+assert.deepEqual(
+  [custom.combat, custom.pursuit, custom.dynamicLoad, custom.chaseSeconds, custom.fightSeconds],
+  [false, false, false, 0.1, 30],
+);
+assert.deepEqual(custom.loads, { supplies: 0, medical: 6, parts: 100, valuable: 9.5, key: 0 });
+assert.deepEqual(sanitizeAnalysis({ visit: custom }).visit, custom);
 const scene = example(false);
 const cfg = scene.data.visit;
 const point = cfg.points[0];

@@ -2,6 +2,7 @@ import type { Scene, Route } from "./types";
 import type { EnemyKind, Stage, VisitConfig, VisitRun } from "./visit-types";
 import { rollVisit } from "./visit-rules";
 import { simulateVisit } from "./visit-sim";
+import { visitCurve, type VisitCurve } from "./visit-curve";
 
 export const stages: Stage[] = ["early", "mid", "late"];
 export const nextSeed = (seed: number, step = 1) => ((seed - 1 + step) % 2147483647) + 1;
@@ -16,11 +17,21 @@ export interface VisitSample {
   items: number;
   rare: number;
   duration: number;
+  result: VisitRun["outcome"];
+  chases: number;
+  fights: number;
+  fightSeconds: number;
+  defeated: number;
+  hp: number;
+  load: number;
+  metres: number;
+  curve: VisitCurve;
 }
 
-export function summarize(run: VisitRun, stage: Stage, seed: number): VisitSample {
+export function summarize(run: VisitRun, stage: Stage, seed: number, threshold: number): VisitSample {
+  const end = run.at(run.duration);
   const first = run.events.find((e) => e.kind === "spot");
-  const found = new Set(run.events.filter((e) => e.kind === "loot").map((e) => e.id));
+  const found = new Set(run.events.filter((e) => e.kind === "pickup").map((e) => e.id));
   return {
     stage,
     seed,
@@ -31,6 +42,15 @@ export function summarize(run: VisitRun, stage: Stage, seed: number): VisitSampl
     items: found.size,
     rare: run.roll.items.filter((i) => found.has(i.id) && i.rare).length,
     duration: run.duration,
+    result: run.outcome,
+    chases: run.events.filter((e) => e.kind === "chase").length,
+    fights: run.events.filter((e) => e.kind === "fight").length,
+    fightSeconds: run.tracks.fight.reduce((total, s) => total + s.to - s.from, 0),
+    defeated: run.events.filter((e) => e.kind === "defeat").length,
+    hp: end.hp,
+    load: end.weight,
+    metres: end.metres - run.startM,
+    curve: visitCurve(run, threshold),
   };
 }
 
@@ -43,6 +63,10 @@ export function stats(samples: VisitSample[]) {
     missed: samples.length - n,
     items: samples.reduce((sum, v) => sum + v.items, 0) / samples.length,
     rare: samples.filter((v) => v.rare > 0).length,
+    down: samples.filter((s) => s.result === "down").length,
+    fights: samples.reduce((sum, s) => sum + s.fights, 0) / samples.length,
+    peak: samples.reduce((sum, s) => sum + s.curve.peak, 0) / samples.length,
+    calm: samples.reduce((sum, s) => sum + s.curve.calmSeconds, 0) / samples.length,
   };
 }
 
@@ -65,7 +89,7 @@ export function compareVisits(
       const c = { ...config, seed, stage };
       const run = simulateVisit(scene, route, c, rollVisit(scene, c, en));
       if (!run) return;
-      rows.push(summarize(run, stage, seed));
+      rows.push(summarize(run, stage, seed, scene.data.profile.threshold));
     } while (rows.length < total && performance.now() - start < 12);
     if (rows.length < total) {
       job = window.setTimeout(chunk, 0);

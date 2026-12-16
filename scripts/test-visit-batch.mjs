@@ -52,12 +52,16 @@ const base = {
     ],
   },
   duration: 18,
+  outcome: "complete",
+  startM: 0,
+  tracks: { spot: [], seen: [], heard: [], chase: [], fight: [], loot: [] },
+  at: () => ({ hp: 100, weight: 5, metres: 27 }),
   events: [
     { kind: "heard", id: "a", time: 0 },
     { kind: "seen", id: "a", time: 0 },
   ],
 };
-const miss = summarize(base, "mid", 1);
+const miss = summarize(base, "mid", 1, 75);
 assert.equal(miss.time, undefined);
 assert.equal(miss.type, undefined);
 assert.equal(miss.heard, 0);
@@ -70,13 +74,19 @@ const immediate = summarize(
       { kind: "spot", id: "b", time: 0 },
       { kind: "spot", id: "a", time: 2 },
       { kind: "loot", id: "one", time: 4 },
+      { kind: "pickup", id: "one", time: 5, weight: 5, delta: 0 },
       { kind: "loot", id: "two", time: 6 },
+      { kind: "pickup", id: "two", time: 7, weight: 5, delta: 0 },
+      { kind: "loot", id: "outside", time: 17 },
     ],
   },
   "mid",
   2,
+  75,
 );
-assert.deepEqual(immediate, {
+const { curve, ...values } = immediate;
+assert.ok(curve.points.length > 1 && curve.peak >= 0 && curve.peak <= 100);
+assert.deepEqual(values, {
   stage: "mid",
   seed: 2,
   time: 0,
@@ -86,11 +96,24 @@ assert.deepEqual(immediate, {
   items: 2,
   rare: 1,
   duration: 18,
+  result: "complete",
+  hp: 100,
+  load: 5,
+  defeated: 0,
+  chases: 0,
+  fights: 0,
+  metres: 27,
+  fightSeconds: 0,
 });
-assert.deepEqual(stats([miss, miss]), { median: undefined, missed: 2, items: 0, rare: 0 });
-assert.deepEqual(stats([miss, immediate]), { median: 0, missed: 1, items: 1, rare: 1 });
+const basics = (rows) => {
+  const { median, missed, items, rare } = stats(rows);
+  return { median, missed, items, rare };
+};
+assert.equal(stats([miss, { ...immediate, result: "down" }]).down, 1);
+assert.deepEqual(basics([miss, miss]), { median: undefined, missed: 2, items: 0, rare: 0 });
+assert.deepEqual(basics([miss, immediate]), { median: 0, missed: 1, items: 1, rare: 1 });
 const late = { ...immediate, time: 11, rare: 2 };
-assert.deepEqual(stats([late, miss, immediate, miss]), { median: 5.5, missed: 2, items: 1, rare: 2 });
+assert.deepEqual(basics([late, miss, immediate, miss]), { median: 5.5, missed: 2, items: 1, rare: 2 });
 assert.equal(stats([late, miss, immediate, { ...immediate, time: 3 }]).median, 3);
 
 const scene = example(false);
@@ -156,7 +179,7 @@ assert.deepEqual(compare(south, config, true), demo);
 for (const row of demo) {
   const c = { ...config, stage: row.stage, seed: row.seed };
   const run = simulateVisit(scene, south, c, rollVisit(scene, c, false));
-  assert.deepEqual(summarize(run, c.stage, c.seed), row);
+  assert.deepEqual(summarize(run, c.stage, c.seed, scene.data.profile.threshold), row);
 }
 const selected = demo.find((r) => r.seed === config.seed && r.stage === config.stage);
 assert.ok(selected.time > 0 && selected.time < selected.duration && selected.items > 0);

@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/test-analysis-engine.mjs && node scripts/test-analysis-poi.mjs && node scripts/test-analysis-project.mjs && node scripts/test-visit-rules.mjs && node scripts/test-visit-sim.mjs && node scripts/test-visit-batch.mjs",
+    "test": "node scripts/test-analysis-engine.mjs && node scripts/test-analysis-poi.mjs && node scripts/test-analysis-project.mjs && node scripts/test-visit-rules.mjs && node scripts/test-visit-sim.mjs && node scripts/test-visit-batch.mjs && node scripts/test-visit-encounters.mjs && node scripts/test-visit-curve.mjs",
     "build:single": "npm run build && node scripts/build-single.mjs"
   },
   "devDependencies": {

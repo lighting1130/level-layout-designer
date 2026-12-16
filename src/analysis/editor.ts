@@ -139,7 +139,7 @@ export function openAnalysis(host: Host, demo = false) {
   const stage = get(".an-stage"),
     status = statusNames(en);
   const target = () => scene.data.routes.find((r) => r.id === selected);
-  const visit = new VisitPanel(en);
+  const visit = new VisitPanel(en, stage);
   const duration = () =>
     tab === "visits"
       ? (visit.run?.duration ?? 0)
@@ -533,7 +533,10 @@ export function openAnalysis(host: Host, demo = false) {
         d.routes.find((r) => r.id === selected)!.visible = true;
       });
     }
-    if (time >= duration() - 0.001) time = 0;
+    if (time >= duration() - 0.001) {
+      time = 0;
+      visit.reviewing = false;
+    }
     playing = true;
     prev = performance.now();
     dirty = true;
@@ -942,6 +945,7 @@ export function openAnalysis(host: Host, demo = false) {
     };
   cmd("play").onclick = play;
   cmd("rewind").onclick = () => {
+    visit.reviewing = false;
     pause();
     time = 0;
     if (tab !== "visits") {
