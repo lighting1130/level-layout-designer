@@ -2,7 +2,7 @@ import { categories, colors, createActor, defaultProfile, sampleSpawns } from ".
 import { heatAt, probe, sense, sightAngles, traversal } from "./engine";
 import { inks, type Tools, type Actor, type Pt, type Profile, type Route, type Layers, type Result } from "./types";
 
-export type Tab = "routes" | "actors" | "poi" | "layers" | "profile" | "export";
+export type Tab = "routes" | "actors" | "poi" | "layers" | "profile" | "export" | "visits";
 export interface Panel extends Tools {
   actor: string;
   node: number;

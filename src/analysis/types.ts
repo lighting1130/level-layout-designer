@@ -1,3 +1,4 @@
+import type { VisitConfig } from "./visit-types";
 import type { Cell } from "../cells";
 import type { MapIcon } from "../icons";
 import type { LegendData } from "../project";
@@ -73,6 +74,7 @@ export interface Analysis {
   presets: Profile[];
   show: Layers;
   poi: PoiData;
+  visit: VisitConfig;
   groups: Record<string, number>;
   weight: number;
   gait: "walk" | "run";

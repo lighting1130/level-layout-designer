@@ -1,0 +1,227 @@
+.an-editor .an-tabs {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.an-editor .an-tabs button {
+  padding-inline: 3px;
+}
+.an-editor .an-tabs [data-tab="visits"] {
+  grid-column: span 2;
+  color: var(--an-mint);
+}
+.an-editor .an-tabs [data-tab="visits"]::before {
+  content: "▷";
+  margin-right: 7px;
+}
+.vr-panel,
+.vr-report,
+.vr-points {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.vr-panel [hidden] {
+  display: none;
+}
+.vr-panel p {
+  margin: 0;
+}
+.vr-panel .an-row button {
+  padding-inline: 6px;
+}
+.vr-panel .an-row .an-check {
+  flex: 1;
+}
+.vr-panel button[data-visit="edit"] {
+  flex: 0 0 auto;
+  padding: 4px 13px;
+}
+.vr-panel .an-fold summary {
+  font-size: 12px;
+}
+.vr-panel .an-check {
+  white-space: normal;
+}
+.vr-card {
+  background: linear-gradient(122deg, #19383b, #18272f 80%);
+  border: 1px solid #396161;
+  border-radius: 10px;
+  padding: 12px;
+}
+.vr-reveal {
+  margin-top: 6px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.vr-stat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.vr-stat span,
+.vr-numbers span,
+.vr-panel small {
+  color: var(--an-sub);
+  font-size: 12px;
+}
+.vr-stat strong {
+  font-size: 22px;
+  line-height: 1.2;
+  color: var(--an-mint);
+}
+.vr-stat b {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.vr-numbers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 11px 0 8px;
+}
+.vr-numbers b {
+  display: block;
+  color: #e5f3f5;
+  font-size: 14px;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+.vr-numbers span + span {
+  border-left: 1px solid #385157;
+  padding-left: 12px;
+}
+.an-editor .vr-comparison > button {
+  width: 100%;
+  color: #90eed2;
+  border-color: #456d6b;
+  background: #213a40;
+  font-weight: 600;
+}
+.an-editor .vr-comparison > button:hover {
+  background: #285052;
+}
+.vr-comparison .an-row button {
+  flex: none;
+  min-height: 28px;
+  font-size: 12px;
+}
+.vr-comparison table {
+  margin: 6px 0;
+}
+.vr-comparison th {
+  color: var(--an-sub);
+  font-weight: 500;
+}
+.vr-current {
+  background: #224448;
+  color: var(--an-mint);
+}
+.vr-tracks {
+  margin-top: 8px;
+}
+.vr-track {
+  display: grid;
+  grid-template-columns: 53px 1fr 54px;
+  align-items: center;
+  gap: 6px;
+  color: #ccdae3;
+  font-size: 11.5px;
+}
+.vr-track time {
+  text-align: right;
+}
+.an-editor .vr-track button {
+  position: relative;
+  display: block;
+  height: 18px;
+  min-height: 18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: crosshair;
+}
+.vr-track button::before,
+.vr-track i {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 5px;
+  height: 8px;
+  border-radius: 2px;
+  background: #344b55;
+}
+.vr-track i {
+  right: auto;
+  min-width: 2px;
+  background: var(--ev-color);
+}
+.vr-track button::after {
+  content: "";
+  position: absolute;
+  left: var(--vr-time, 0%);
+  width: 1px;
+  top: 0;
+  bottom: 0;
+  background: white;
+}
+.vr-track button:hover::before {
+  background: #456873;
+}
+.vr-log {
+  display: grid;
+  gap: 4px;
+}
+.an-editor .vr-log button {
+  display: grid;
+  grid-template-columns: 67px 62px 1fr;
+  gap: 6px;
+  padding: 6px 7px;
+  text-align: left;
+  font-size: 12px;
+  background: var(--an-deep);
+  border-color: transparent;
+  border-left: 3px solid var(--ev-color);
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.vr-log b {
+  color: var(--ev-color);
+}
+.an-editor .vr-log button:hover,
+.an-editor .vr-log .is-now {
+  border-color: var(--ev-color);
+  background: #2b404c;
+}
+.vr-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 12px;
+}
+.vr-list span {
+  border-radius: 5px;
+  background: var(--an-deep);
+  padding: 4px 7px;
+}
+@media (max-width: 730px) and (orientation: portrait) {
+  .an-editor .an-tabs {
+    grid-template-columns: repeat(6, minmax(0, 1fr)) 1.25fr;
+  }
+  .an-editor .an-tabs button {
+    padding-inline: 0;
+  }
+  .an-editor .an-tabs [data-tab="visits"] {
+    grid-column: auto;
+  }
+  .an-editor .an-tabs [data-tab="visits"]::before {
+    display: none;
+  }
+  .an-editor:lang(en) .an-tabs button {
+    font-size: 10px;
+  }
+  .an-editor .an-play .an-state {
+    overflow-wrap: anywhere;
+  }
+}

@@ -1,4 +1,5 @@
 import "./editor.css";
+import { VisitPanel } from "./visit-ui";
 import { Camera } from "../camera";
 import { CellLayer } from "../cells";
 import { CELL_SIZE, drawGrid, levelStep, finestLevel } from "../grid";
@@ -56,6 +57,7 @@ export function openAnalysis(host: Host, demo = false) {
     layers: tr("图层", "Layers"),
     profile: tr("参数", "Profiles"),
     export: tr("导出", "Export"),
+    visits: tr("进场模拟", "POI runs"),
   };
   root.innerHTML = `
   <div class="an-top">
@@ -137,8 +139,11 @@ export function openAnalysis(host: Host, demo = false) {
   const stage = get(".an-stage"),
     status = statusNames(en);
   const target = () => scene.data.routes.find((r) => r.id === selected);
+  const visit = new VisitPanel(en);
   const duration = () =>
-    (frame.results.find((x) => x.id === selected)?.length ?? 0) / scene.speed || scene.data.heatSeconds;
+    tab === "visits"
+      ? (visit.run?.duration ?? 0)
+      : (frame.results.find((x) => x.id === selected)?.length ?? 0) / scene.speed || scene.data.heatSeconds;
   const toScreen = (p: Pt) => cam.worldToScreen(p.x, p.y);
   const toWorld = (p: Pt) => cam.screenToWorld(p.x, p.y);
   const screen = (e: MouseEvent) => {
@@ -195,6 +200,7 @@ export function openAnalysis(host: Host, demo = false) {
     }
     for (const p of [...scene.icons, ...scene.notes, ...scene.data.actors]) add(p.x, p.y);
     for (const r of scene.data.routes) for (const p of r.points) add(p.x, p.y);
+    if (tab === "visits") for (const p of scene.data.visit.points) add(p.x, p.y);
     for (const r of scene.data.poi.regions) {
       add(r.a.x, r.a.y);
       add(r.b.x, r.b.y);
@@ -281,6 +287,7 @@ export function openAnalysis(host: Host, demo = false) {
     mode = "";
     draft = [];
     query = undefined;
+    if (tab === "visits") visit.leave();
     if (who) {
       actor = id;
       tab = "actors";
@@ -304,6 +311,11 @@ export function openAnalysis(host: Host, demo = false) {
   }
   function setTab(k: Tab) {
     pause();
+    if (tab === "visits" || k === "visits") {
+      visit.leave();
+      time = 0;
+      frame = analyze(scene, 0);
+    }
     tab = k;
     mode = "";
     draft = [];
@@ -407,6 +419,17 @@ export function openAnalysis(host: Host, demo = false) {
           ? tr("保留当前敌人，显示两条进场路线", "Show both routes with the current enemies")
           : tr("切换入口路线、观察点和敌人", "Switch entry route, observer and enemy");
       b.onclick = () => {
+        if (tab === "visits" && view !== "both") {
+          mode = "";
+          selected = view;
+          actor = sampleViews[view].guard;
+          commit((data) => {
+            setEntryView(data, view);
+            data.visit.route = view;
+          });
+          fit();
+          return;
+        }
         commit((data) => setEntryView(data, view));
         if (view !== "both") actor = sampleViews[view].guard;
         pick(view === "both" ? (selected === "east" ? "east" : "south") : view);
@@ -435,7 +458,7 @@ export function openAnalysis(host: Host, demo = false) {
           (!pair ||
             (!visible(view === "south" ? "east" : "south") &&
               [pair.guard, pair.observer].every((id) => actors.some((a) => a.id === id && a.active))));
-        b.setAttribute("aria-pressed", String(on));
+        b.setAttribute("aria-pressed", String(tab === "visits" ? (scene.data.visit.route || selected) === view : on));
       }
     }
     root
@@ -443,7 +466,12 @@ export function openAnalysis(host: Host, demo = false) {
       .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tab === tab)));
     side.replaceChildren();
     const t = tools();
-    if (tab === "poi") poiPanel(side, t);
+    if (tab === "visits")
+      visit.render(side, t, (value) => {
+        pause();
+        time = value;
+      });
+    else if (tab === "poi") poiPanel(side, t);
     else if (tab === "export") exportTab(side, t);
     else panel(side, t);
     if (!reset && tab !== "poi")
@@ -467,6 +495,7 @@ export function openAnalysis(host: Host, demo = false) {
     if (scene.data.show.hearing && frame.actors.some((a) => a.kind === "enemy")) key.append(hint);
     if (!key.children.length)
       key.textContent = tr("空白处拖动平移 · 滚轮缩放", "Drag empty space to pan · Wheel to zoom");
+    if (tab === "visits") visit.key(key);
     const tip = get(".an-tip");
     tip.textContent =
       mode === "route"
@@ -481,6 +510,8 @@ export function openAnalysis(host: Host, demo = false) {
     tip.hidden = !mode;
     canvas.style.cursor = mode ? "crosshair" : "grab";
     timeline.max = String(duration());
+    cmd("play").disabled = timeline.disabled = tab === "visits" && (!visit.run || visit.editing);
+    cmd("rewind").disabled = timeline.disabled;
     dirty = true;
     if (!root.contains(document.activeElement)) canvas.focus({ preventScroll: true });
   }
@@ -489,13 +520,14 @@ export function openAnalysis(host: Host, demo = false) {
     dirty = true;
   }
   function play() {
+    if (cmd("play").disabled) return;
     if (playing) {
       pause();
-      if (tab !== "export") refresh();
+      if (tab !== "export" && tab !== "visits") refresh();
       return;
     }
     if (mode) setMode("");
-    if (target() && (!target()?.visible || !scene.data.show.routes)) {
+    if (tab !== "visits" && target() && (!target()?.visible || !scene.data.show.routes)) {
       commit((d) => {
         d.show.routes = true;
         d.routes.find((r) => r.id === selected)!.visible = true;
@@ -516,10 +548,18 @@ export function openAnalysis(host: Host, demo = false) {
     base.draw(ctx, cam, width, height);
     drawGrid(ctx, cam, width, height);
     drawVectors(ctx, cam, filtered.vectors);
-    drawIcons(ctx, cam, filtered.icons, (id) => host.images.get(id));
-    drawAnalysis(ctx, cam, scene, frame, width, height);
-    if (scene.data.show.structure) drawNotes(ctx, cam, scene.notes);
-    drawPoi(ctx, cam, scene, frame);
+    const state = get(".an-state");
+    state.textContent = "";
+    state.style.color = "";
+    if (tab === "visits") {
+      if (scene.data.show.structure) drawNotes(ctx, cam, scene.notes);
+      visit.draw(ctx, cam, time, width, height, state);
+    } else {
+      drawIcons(ctx, cam, filtered.icons, (id) => host.images.get(id));
+      drawAnalysis(ctx, cam, scene, frame, width, height);
+      if (scene.data.show.structure) drawNotes(ctx, cam, scene.notes);
+      drawPoi(ctx, cam, scene, frame);
+    }
     ctx.restore();
     ctx.save();
     const dot = (p: Pt, r: number, color: string) => {
@@ -547,10 +587,7 @@ export function openAnalysis(host: Host, demo = false) {
     };
     const r = target(),
       obs = frame.actors.find((a) => a.id === actor) ?? scene.data.actors.find((a) => a.id === actor);
-    const state = get(".an-state");
-    state.textContent = "";
-    state.style.color = "";
-    if (r && r.visible && scene.data.show.routes) {
+    if (tab !== "visits" && r && r.visible && scene.data.show.routes) {
       if (tab === "routes" && !mode && !playing && time === 0)
         r.points.forEach((p, i) => dot(p, i === node ? 6 : 4, i === node ? "#10bdb4" : "#182737"));
       if (playing || time > 0) {
@@ -597,7 +634,8 @@ export function openAnalysis(host: Host, demo = false) {
     get(".an-scale").textContent =
       fmt(cam.zoom * 100, 1) + "%　" + fmt(CELL_SIZE * scene.scale, 6) + " m " + tr("/ 格", "/ cell");
     timeline.value = String(time);
-    get(".an-time").textContent = fmt(time, 1) + " / " + fmt(duration(), 1) + " s";
+    const precision = tab === "visits" ? 2 : 1;
+    get(".an-time").textContent = fmt(time, precision) + " / " + fmt(duration(), precision) + " s";
     cmd("play").textContent = playing ? tr("暂停", "Pause") : tr("播放", "Play");
   }
   function tick(now: number) {
@@ -607,13 +645,15 @@ export function openAnalysis(host: Host, demo = false) {
       dirty = true;
       if (time >= duration()) {
         pause();
-        frame = analyze(scene, time);
-        if (tab !== "export") refresh();
+        if (tab !== "visits") {
+          frame = analyze(scene, time);
+          if (tab !== "export") refresh();
+        }
       }
     }
     if (dirty) {
       dirty = false;
-      frame = analyze(scene, time);
+      if (tab !== "visits") frame = analyze(scene, time);
       draw();
       if ((playing || time > 0) && now - lastUpdate > 180) {
         lastUpdate = now;
@@ -625,6 +665,7 @@ export function openAnalysis(host: Host, demo = false) {
     raf = requestAnimationFrame(tick);
   }
   function hit(p: Pt): Hit | undefined {
+    if (tab === "visits") return;
     const tol = 10 / cam.zoom;
     const r = target();
     if (tab === "routes" && r?.visible && scene.data.show.routes) {
@@ -645,6 +686,7 @@ export function openAnalysis(host: Host, demo = false) {
       }
   }
   function pointClick(p: Pt) {
+    if (tab === "visits") return visit.click(tools(), p, 14 / cam.zoom);
     if (mode.startsWith("poi:")) {
       poiClick(tools(), p);
       return;
@@ -708,7 +750,8 @@ export function openAnalysis(host: Host, demo = false) {
     }
     if (press) return;
     const h = !mode && e.button === 0 ? hit(p) : undefined;
-    let type: "vertex" | "actor" | "pan" | "other" = mode && e.button === 0 ? "other" : "pan";
+    let type: "vertex" | "actor" | "pan" | "other" =
+      (mode || (tab === "visits" && visit.editing)) && e.button === 0 ? "other" : "pan";
     if (h) {
       pause();
       if (h.type === "actor") {
@@ -797,6 +840,7 @@ export function openAnalysis(host: Host, demo = false) {
   };
   const resizeObserver = new ResizeObserver(resize);
   function leave() {
+    visit.leave();
     stopPress();
     pause();
     cancelAnimationFrame(raf);
@@ -900,17 +944,20 @@ export function openAnalysis(host: Host, demo = false) {
   cmd("rewind").onclick = () => {
     pause();
     time = 0;
-    frame = analyze(scene, 0);
-    refresh();
+    if (tab !== "visits") {
+      frame = analyze(scene, 0);
+      refresh();
+    }
   };
   timeline.oninput = () => {
     pause();
     time = timeline.valueAsNumber;
-    frame = analyze(scene, time);
+    if (tab !== "visits") frame = analyze(scene, time);
+    else if (time + 0.01 >= duration()) time = duration();
     dirty = true;
   };
   timeline.onchange = () => {
-    if (tab !== "export") refresh();
+    if (tab !== "export" && tab !== "visits") refresh();
   };
   rate.value = "1";
   preview.checked = host.preview;

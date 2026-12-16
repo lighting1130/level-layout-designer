@@ -1,3 +1,4 @@
+import { normalizeVisit } from "./visit-rules";
 import { sanitizePoi } from "./poi-data";
 import type { Actor, Analysis, Category, Layers, Profile, Pt, Route, Scene } from "./types";
 import type { MapIcon } from "../icons";
@@ -139,6 +140,10 @@ export function sanitizeAnalysis(value?: unknown): Analysis {
     for (const [name, count] of Object.entries(o.groups)) {
       if (str(name)) groups[str(name)] = Math.round(num(count, 1, 0, 1e4));
     }
+  const poi = sanitizePoi(o.poi);
+  const visit = normalizeVisit(o.visit);
+  if (!routes.some((r) => r.id === visit.route && r.category !== "patrol")) visit.route = "";
+  if (!poi.regions.some((r) => r.id === visit.area)) visit.area = "";
   return {
     profile,
     routes,
@@ -149,7 +154,8 @@ export function sanitizeAnalysis(value?: unknown): Analysis {
     gait: o.gait === "walk" ? "walk" : "run",
     weight: num(o.weight, 0, 0, 500),
     heatSeconds: num(o.heatSeconds, 20, 1, 300),
-    poi: sanitizePoi(o.poi),
+    poi,
+    visit,
   };
 }
 export function bindIcons(input: Analysis, icons: MapIcon[], en: boolean): Analysis {
