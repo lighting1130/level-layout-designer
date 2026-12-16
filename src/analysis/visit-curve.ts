@@ -14,7 +14,7 @@ export interface VisitCurve {
   average: number;
 }
 
-const bands: VisitBand[] = ["fight", "chase", "spot", "seen", "heard", "loot"];
+const bands: VisitBand[] = ["fight", "chase", "sweep", "spot", "seen", "heard", "loot"];
 const calm = 30,
   tense = 70;
 
@@ -48,7 +48,7 @@ export function visitCurve(run: VisitRun, threshold: number): VisitCurve {
     hp = initial.hp,
     healthIndex = 0,
     eventIndex = 0;
-  const cursors: Record<VisitBand, number> = { fight: 0, chase: 0, spot: 0, seen: 0, heard: 0, loot: 0 };
+  const cursors: Record<VisitBand, number> = { fight: 0, chase: 0, sweep: 0, spot: 0, seen: 0, heard: 0, loot: 0 };
   const active = (band: VisitBand, time: number) => {
     const spans = tracks[band];
     let index = cursors[band];
@@ -71,6 +71,7 @@ export function visitCurve(run: VisitRun, threshold: number): VisitCurve {
     while (healthIndex < health.length && health[healthIndex].time <= time) hp = health[healthIndex++].hp;
     const fight = active("fight", time),
       chase = active("chase", time),
+      sweep = active("sweep", time),
       seen = active("seen", time),
       spot = active("spot", time),
       heard = active("heard", time),
@@ -88,12 +89,12 @@ export function visitCurve(run: VisitRun, threshold: number): VisitCurve {
       ? 84
       : chase
         ? 60 + Number(seen) * 10
-        : 8 + Number(spot) * 20 + Number(seen) * 28 + Number(heard) * 9;
+        : Math.max(sweep ? 42 : 0, 8 + Number(spot) * 20 + Number(seen) * 28 + Number(heard) * 9);
     const heavy = weight >= threshold;
     const burden = 4 * Math.min(1, weight / Math.max(1, threshold)) + (heavy ? 7 : 0);
     const injury = (100 - currentHp) * 0.16;
     const recent = release && time - release.time < 1 ? release.kind : undefined;
-    const relief = recent && !fight && !chase && !seen && !spot ? 5 : 0;
+    const relief = recent && !fight && !chase && !sweep && !seen && !spot ? 5 : 0;
     const target = Math.min(100, danger + burden + injury + (loot ? 8 : 0) - relief);
     const down = run.outcome === "down" && time === duration;
     const prev = points[points.length - 1];
@@ -110,6 +111,7 @@ export function visitCurve(run: VisitRun, threshold: number): VisitCurve {
     if (down) reason = "down";
     else if (fight) reason = "fight";
     else if (chase) reason = "chase";
+    else if (sweep) reason = "sweep";
     else if (seen) reason = "seen";
     else if (spot) reason = "spot";
     else if (recent) reason = recent;
@@ -192,14 +194,17 @@ export function curveReasons(en: boolean): Record<Reason, string> {
         easing: "Recovering",
         down: "Down",
         defeat: "Enemy defeated",
-        escape: "Escaped",
+        lost: "Enemy lost contact",
+        sweep: "Enemy searching",
+        reacquire: "Enemy regained contact",
+        escape: "Pursuit ended",
         pickup: "Loot collected",
         fight: "In combat",
         chase: "Pursued",
         spot: "Enemy in sight",
         seen: "Seen",
         heard: "Heard",
-        loot: "Searching",
+        loot: "Looting",
       }
     : {
         quiet: "周围安静",
@@ -208,14 +213,17 @@ export function curveReasons(en: boolean): Record<Reason, string> {
         easing: "压力回落",
         down: "倒地",
         defeat: "击败敌人",
-        escape: "脱离追击",
+        lost: "敌人丢失目标",
+        sweep: "敌人搜寻",
+        reacquire: "敌人重新发现你",
+        escape: "敌人放弃追击",
         pickup: "物资入包",
         fight: "交战中",
         chase: "被追击",
         spot: "发现敌人",
         seen: "被看见",
         heard: "被听见",
-        loot: "搜索中",
+        loot: "搜索物资",
       };
 }
 
@@ -355,14 +363,14 @@ export function renderCurve(
   relax.title = hints;
   save.onclick = () => {
     const page = document.createElementNS(NS, "svg");
-    page.setAttribute("viewBox", "0 0 320 268");
+    page.setAttribute("viewBox", "0 0 320 282");
     page.setAttribute("width", "1280");
-    page.setAttribute("height", "1072");
+    page.setAttribute("height", "1128");
     page.setAttribute("font-family", "system-ui, sans-serif");
     page.setAttribute("font-size", "10");
     page.setAttribute("fill", sub);
     svg(page, "title", {}, run.route.name + " · " + title);
-    svg(page, "rect", { width: 320, height: 268, fill: "#14212c" });
+    svg(page, "rect", { width: 320, height: 282, fill: "#14212c" });
     svg(page, "text", { x: 12, y: 19, "font-size": 12, fill: "#eff7fd", "font-weight": 700 }, title + " · " + estimate);
     const route = Array.from(run.route.name);
     svg(
@@ -386,12 +394,13 @@ export function renderCurve(
     svg(page, "g", { transform: "translate(10 44)" }).append(plot.cloneNode(true));
     const lanes = [
       ["chase", tr("追击", "Chase"), "#ffb05c"],
+      ["sweep", tr("敌人搜寻", "Sweep"), "#c3a0ff"],
       ["fight", tr("交战", "Fight"), coral],
-      ["loot", tr("搜索", "Search"), gold],
+      ["loot", tr("搜索物资", "Loot"), gold],
     ] as const;
     lanes.forEach(([kind, label, tone], i) => {
       const yy = 176 + i * 14;
-      svg(page, "text", { x: 30, y: yy + 3, "font-size": 8.5, "text-anchor": "end" }, label);
+      svg(page, "text", { x: 31.5, y: yy + 3, "font-size": en ? 8.5 : 7, "text-anchor": "end" }, label);
       svg(page, "rect", { x: 10 + left, y: yy - 3, width: right - left, height: 6, rx: 1.5, fill: "#2c4353" });
       for (const span of run.tracks[kind]) {
         svg(page, "rect", {
@@ -404,13 +413,13 @@ export function renderCurve(
         });
       }
     });
-    svg(page, "text", { x: 12, y: 230, fill: color(peak) }, peakText);
-    svg(page, "text", { x: 167, y: 230, "text-anchor": "middle" }, tr("平均 ", "Mean ") + Math.round(average));
-    svg(page, "text", { x: 306, y: 230, fill: mint, "text-anchor": "end" }, calmText);
+    svg(page, "text", { x: 12, y: 244, fill: color(peak) }, peakText);
+    svg(page, "text", { x: 167, y: 244, "text-anchor": "middle" }, tr("平均 ", "Mean ") + Math.round(average));
+    svg(page, "text", { x: 306, y: 244, fill: mint, "text-anchor": "end" }, calmText);
     svg(
       page,
       "text",
-      { x: 12, y: 254, "font-size": 9.5 },
+      { x: 12, y: 268, "font-size": 9.5 },
       tr("0–100 分　低于 30 为放松，70 及以上为紧张", "0–100 scale   ·   Below 30 calm   ·   70 and above tense"),
     );
     const data = new XMLSerializer().serializeToString(page);

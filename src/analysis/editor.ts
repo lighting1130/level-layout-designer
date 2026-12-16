@@ -14,7 +14,7 @@ import { drawPoi, drawPoiDraft, poiClick, poiPanel } from "./poi";
 import { exportTab } from "./exports";
 import { fmt, panel, liveStats, statusNames, type Panel, type Tab } from "./panels";
 import { inks, type Analysis, type Pt, type Scene, type Tools } from "./types";
-import { example, sampleViews, setEntryView, type EntryView } from "./sample";
+import { example, pursuitExample, sampleViews, setEntryView, type EntryView } from "./sample";
 
 interface Host extends Pick<Tools, "scene" | "title" | "level" | "en" | "images"> {
   view: Pt & { zoom: number };
@@ -39,14 +39,18 @@ function closest(p: Pt, a: Pt, b: Pt) {
   return { x: a.x + t * dx, y: a.y + t * dy };
 }
 
-export function openAnalysis(host: Host, demo = false) {
+export function openAnalysis(host: Host, demo = false, pursuit = false) {
   const { en } = host,
     tr = (a: string, b: string) => (en ? b : a);
-  const source = demo ? example(en) : host.scene;
-  const title = demo ? tr("示例 · 到达厅", "Sample · Arrivals") : host.title;
+  const source = pursuit ? pursuitExample(en) : demo ? example(en) : host.scene;
+  const title = pursuit
+    ? tr("示例 · 追击与搜寻", "Sample · Pursuit")
+    : demo
+      ? tr("示例 · 到达厅", "Sample · Arrivals")
+      : host.title;
   const level = demo ? 1 : host.level;
   const root = document.createElement("dialog");
-  root.id = demo ? "analysis-sample" : "analysis-editor";
+  root.id = pursuit ? "analysis-pursuit" : demo ? "analysis-sample" : "analysis-editor";
   root.className = "an-editor";
   root.lang = en ? "en" : "zh-CN";
   root.setAttribute("aria-label", tr("关卡分析", "Level analysis"));
@@ -110,7 +114,7 @@ export function openAnalysis(host: Host, demo = false) {
     actor = scene.data.actors[0]?.id ?? "",
     node = 0,
     query: Pt | undefined;
-  let tab: Tab = "routes",
+  let tab: Tab = pursuit ? "visits" : "routes",
     mode = "",
     sample = 10,
     snap = false,
@@ -382,6 +386,12 @@ export function openAnalysis(host: Host, demo = false) {
       },
       message: notify,
       showDemo: () => cmd("demo").click(),
+      showPursuit: pursuit
+        ? undefined
+        : () => {
+            pause();
+            openAnalysis(host, true, true);
+          },
       draft: draft.length,
       finish,
       back,
@@ -398,7 +408,7 @@ export function openAnalysis(host: Host, demo = false) {
     };
   }
   const entries: [EntryView, HTMLButtonElement][] = [];
-  if (demo) {
+  if (demo && !pursuit) {
     const bar = document.createElement("div");
     bar.className = "an-entries";
     bar.setAttribute("role", "group");
@@ -926,7 +936,7 @@ export function openAnalysis(host: Host, demo = false) {
     const url = URL.createObjectURL(new Blob([JSON.stringify(project, null, 2)], { type: "application/json" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = "arrivals.json";
+    a.download = pursuit ? "pursuit.json" : "arrivals.json";
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 3000);
   };

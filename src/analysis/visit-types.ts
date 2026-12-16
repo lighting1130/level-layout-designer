@@ -27,6 +27,8 @@ export interface VisitConfig {
   pursuit: boolean;
   dynamicLoad: boolean;
   chaseSeconds: number;
+  searchSeconds: number;
+  searchRadius: number;
   fightSeconds: number;
   loads: Record<LootKind, number>;
 }
@@ -44,9 +46,9 @@ export interface VisitRoll {
   enemies: VisitEnemy[];
   items: VisitLoot[];
 }
-export type VisitBand = "spot" | "seen" | "heard" | "loot" | "chase" | "fight";
+export type VisitBand = "spot" | "seen" | "heard" | "loot" | "chase" | "sweep" | "fight";
 export interface VisitEvent {
-  kind: VisitBand | "pickup" | "escape" | "defeat" | "down";
+  kind: VisitBand | "pickup" | "lost" | "reacquire" | "escape" | "defeat" | "down";
   weight?: number;
   delta?: number;
   hp?: number;
@@ -54,6 +56,13 @@ export interface VisitEvent {
   point: Pt;
   target: Pt;
   id: string;
+}
+export interface VisitNavigation {
+  id: string;
+  last: Pt;
+  path: Pt[];
+  phase: "chase" | "search";
+  lost: boolean;
 }
 export interface VisitFrame {
   player: Pt;
@@ -64,6 +73,8 @@ export interface VisitFrame {
   searchId?: string;
   searchProgress: number;
   chasing: string[];
+  sweeping: string[];
+  navigation: VisitNavigation[];
   fighting: string[];
   hp: number;
   weight: number;

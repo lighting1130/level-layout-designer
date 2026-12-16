@@ -63,7 +63,7 @@ near(normal.tracks.heard[0].to, 6.05);
 const overlapping = run(straight, [guard(10), guard(11, { id: "second" })]);
 assert.equal(overlapping.tracks.heard.length, 1);
 near(overlapping.tracks.heard[0].to, 6.55);
-assert.deepEqual(run(straight).tracks, { spot: [], seen: [], heard: [], loot: [], chase: [], fight: [] });
+assert.deepEqual(run(straight).tracks, { spot: [], seen: [], heard: [], loot: [], chase: [], sweep: [], fight: [] });
 for (const e of normal.events) assert.deepEqual(normal.at(e.time).player, e.point);
 
 // Entry/exit are measured in metres along the original route. Ignore the second visit.

@@ -1,7 +1,9 @@
 import { actorsAt } from "./engine";
-import { distance, floorCast, heading, viewFor, visible, type View } from "./geometry";
+import { distance, heading, viewFor, visible, type View } from "./geometry";
 import type { Actor, Pt, Scene } from "./types";
-import type { EnemyKind, VisitConfig, VisitEvent, VisitRoll } from "./visit-types";
+import type { EnemyKind, VisitConfig, VisitEvent, VisitRoll, VisitNavigation } from "./visit-types";
+import { Pursuit } from "./visit-pursuit";
+import { navigatorFor } from "./visit-navigation";
 
 const encounters: Record<EnemyKind, { duration: number; drain: number }> = {
   scavenger: { duration: 0.75, drain: 8 },
@@ -15,48 +17,11 @@ interface Agent {
   actor: Actor;
   pathIndex: number;
   alerted: boolean;
-  target?: Pt;
-  lastContact: number;
+  pursuit?: Pursuit;
   fightEnd?: number;
   spotted: boolean;
   seen: boolean;
   heard: boolean;
-}
-
-// A chase follows only the latest sensed position. A cast includes low
-// counters as well as tall walls. On hitting a face, slide along a clear
-// axis towards the target. Never interpolate through a blocked corner.
-function follow(scene: Scene, actor: Actor, target: Pt, seconds: number): Actor {
-  const length = distance(actor, target);
-  if (!length) return actor;
-  const rot = heading(actor, target);
-  const x = (target.x - actor.x) / length,
-    y = (target.y - actor.y) / length;
-  const desired = Math.min((seconds * actor.speed * 1.4) / scene.scale, length - 0.75 / scene.scale);
-  let vx = 0,
-    vy = 0;
-  if (desired > 0) {
-    const travel = (dx: number, dy: number, limit: number) =>
-      Math.max(0, Math.min(limit, floorCast(scene, actor, { x: dx, y: dy }) - 0.05 / scene.scale));
-    const forward = travel(x, y, desired);
-    vx = x * forward;
-    vy = y * forward;
-    if (forward < desired && x && y) {
-      const alongX = travel(Math.sign(x), 0, Math.abs(x) * desired);
-      const alongY = travel(0, Math.sign(y), Math.abs(y) * desired);
-      if (alongX * Math.abs(x) > forward || alongY * Math.abs(y) > forward) {
-        if (alongX * Math.abs(x) > alongY * Math.abs(y)) {
-          vx = alongX * Math.sign(x);
-          vy = 0;
-        } else {
-          vx = 0;
-          vy = alongY * Math.sign(y);
-        }
-      }
-    }
-  }
-  if (!vx && !vy && rot === actor.rot) return actor;
-  return { ...actor, x: actor.x + vx, y: actor.y + vy, rot };
 }
 
 export function encounterClock(scene: Scene, config: VisitConfig, roll: VisitRoll, events: VisitEvent[]) {
@@ -69,12 +34,11 @@ export function encounterClock(scene: Scene, config: VisitConfig, roll: VisitRol
     actor,
     pathIndex,
     alerted: false,
-    lastContact: 0,
     spotted: false,
     seen: false,
     heard: false,
   }));
-  const memory = config.chaseSeconds ?? 3;
+  const nav = navigatorFor(scene);
   const fightDuration = Math.max(0.05, config.fightSeconds ?? 1.6);
   function sample(
     time: number,
@@ -87,6 +51,8 @@ export function encounterClock(scene: Scene, config: VisitConfig, roll: VisitRol
   ) {
     const actors: Actor[] = [],
       chasing: string[] = [],
+      sweeping: string[] = [],
+      navigation: VisitNavigation[] = [],
       fighting: string[] = [];
     let drain = 0,
       boundary = Infinity,
@@ -107,6 +73,8 @@ export function encounterClock(scene: Scene, config: VisitConfig, roll: VisitRol
       return {
         actors: agents.map((a) => (a.alerted ? a.actor : patrols[a.pathIndex])),
         chasing,
+        sweeping,
+        navigation,
         fighting,
         drain,
         boundary,
@@ -132,19 +100,22 @@ export function encounterClock(scene: Scene, config: VisitConfig, roll: VisitRol
       seen ||= sight;
       heard ||= audible;
       if (!finished && agent.fightEnd === undefined) {
-        if (config.combat && sight && d <= 4.5) {
+        const contact = sight || audible;
+        if (config.combat && sight && d <= 4.5 && nav.clear(actor, player)) {
+          if (agent.pursuit?.lost) emit("reacquire", actor);
           agent.alerted = true;
-          agent.target = undefined;
+          agent.pursuit = undefined;
           agent.fightEnd = time + encounters[agent.kind].duration * fightDuration;
           emit("fight", actor);
-        } else if (config.pursuit && (sight || audible)) {
-          if (!agent.target) emit("chase", actor);
-          agent.alerted = true;
-          agent.target = player;
-          agent.lastContact = time;
-        } else if (agent.target && time >= agent.lastContact + memory) {
-          agent.target = undefined;
-          emit("escape", actor);
+        } else if (config.pursuit) {
+          if (contact && !agent.pursuit) {
+            emit("chase", actor);
+            agent.alerted = true;
+            agent.pursuit = new Pursuit(scene, config, actor, player);
+          }
+          const pursuit = agent.pursuit;
+          if (pursuit && !pursuit.update(actor, time, contact ? player : undefined, (kind) => emit(kind, actor)))
+            agent.pursuit = undefined;
         }
       }
       if (agent.fightEnd !== undefined) {
@@ -152,9 +123,11 @@ export function encounterClock(scene: Scene, config: VisitConfig, roll: VisitRol
         fighting.push(actor.id);
         drain += encounters[agent.kind].drain;
         boundary = Math.min(boundary, agent.fightEnd);
-      } else if (agent.target) {
-        chasing.push(actor.id);
-        if (!sight && !audible) boundary = Math.min(boundary, agent.lastContact + memory);
+      } else if (agent.pursuit) {
+        const plan = agent.pursuit.frame(actor.id);
+        navigation.push(plan);
+        (plan.phase === "search" ? sweeping : chasing).push(actor.id);
+        boundary = Math.min(boundary, agent.pursuit.boundary(actor, time));
       }
       if (sight && !agent.seen) {
         agent.seen = true;
@@ -179,15 +152,15 @@ export function encounterClock(scene: Scene, config: VisitConfig, roll: VisitRol
       }
     }
     if (events.length > start + 1) {
-      const order = ["defeat", "spot", "seen", "heard", "chase", "escape", "fight"];
+      const order = ["defeat", "spot", "seen", "heard", "chase", "lost", "sweep", "reacquire", "escape", "fight"];
       const added = events.splice(start);
       added.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
       for (const e of added) events.push(e);
     }
-    return { actors, chasing, fighting, drain, boundary, rot, heard, seen, spot };
+    return { actors, chasing, sweeping, navigation, fighting, drain, boundary, rot, heard, seen, spot };
   }
   const advance = (seconds: number) => {
-    for (const agent of agents) if (agent.target) agent.actor = follow(scene, agent.actor, agent.target, seconds);
+    for (const agent of agents) if (agent.pursuit) agent.actor = agent.pursuit.advance(agent.actor, seconds);
   };
   return { sample, advance };
 }

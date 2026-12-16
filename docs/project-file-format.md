@@ -98,7 +98,9 @@
 | `existing` | 默认 `true`，纳入地图中启用的敌人和标为物资的图标 |
 | `radius` / `search` | 搜索半径 0.1–100 米，默认 2 米。每件搜索耗时 0–60 秒，默认 1.5 秒 |
 | `combat` / `pursuit` / `dynamicLoad` | 分别控制交战、追击和拾取后动态负重。三个布尔值独立保存，缺省均为 `true` |
-| `fightSeconds` / `chaseSeconds` | 基础交战时长默认 1.6 秒，失去感知后继续追击的时长默认 3 秒。两项均为 0.1–30 秒 |
+| `fightSeconds` / `chaseSeconds` | 基础交战时长默认 1.6 秒，丢失目标后的最短追击时长默认 3 秒。两项均为 0.1–30 秒 |
+| `searchRadius` | 以最后感知位置为圆心的敌人搜寻半径，默认 4 米，范围 0.5–20 米 |
+| `searchSeconds` | 每次敌人搜寻的时长，默认 6 秒，范围 0–30 秒。设为 0 时，丢失目标后追满 `chaseSeconds` 就放弃 |
 | `loads` | 每件物资增加的负重，单位为百分点，各项范围 0–100。默认值为补给 `supplies` 8、医疗 `medical` 6、零件 `parts` 12、贵重品 `valuable` 10、钥匙 `key` 1 |
 | `rules` | 按 `early`、`mid`、`late` 分别保存 `enemy`、`elite`、`loot`、`rare`。依次为敌人出现率、随机敌人中队长占比、物资出现率、稀有率，均为 0–100 的百分数 |
 | `points` | 额外布置的候选点数组，默认空。每项含稳定的 `id`、世界坐标 `x` 和 `y`、类别 `kind` 与类型 `type` |

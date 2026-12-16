@@ -19,6 +19,9 @@ export interface VisitSample {
   duration: number;
   result: VisitRun["outcome"];
   chases: number;
+  sweeps: number;
+  sweepSeconds: number;
+  reacquisitions: number;
   fights: number;
   fightSeconds: number;
   defeated: number;
@@ -44,6 +47,9 @@ export function summarize(run: VisitRun, stage: Stage, seed: number, threshold: 
     duration: run.duration,
     result: run.outcome,
     chases: run.events.filter((e) => e.kind === "chase").length,
+    sweeps: run.events.filter((e) => e.kind === "sweep").length,
+    sweepSeconds: run.tracks.sweep.reduce((total, s) => total + s.to - s.from, 0),
+    reacquisitions: run.events.filter((e) => e.kind === "reacquire").length,
     fights: run.events.filter((e) => e.kind === "fight").length,
     fightSeconds: run.tracks.fight.reduce((total, s) => total + s.to - s.from, 0),
     defeated: run.events.filter((e) => e.kind === "defeat").length,

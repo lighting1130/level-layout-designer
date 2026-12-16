@@ -16,6 +16,7 @@ const mint = "#62efc9",
   blue = "#86d8ff",
   gold = "#ffcf6a",
   chase = "#ffb05c",
+  sweep = "#c3a0ff",
   fight = "#ff7878";
 const tau = Math.PI * 2;
 const glyphs = {
@@ -32,6 +33,7 @@ const glyphs = {
   key: "M0 -2A2.3 2.3 0 1 1 4.6 -2A2.3 2.3 0 1 1 0 -2M1 0L-4 5M-3 4L-4.5 2.5",
   taken: "M-4 0L-1 3L4 -3",
   out: "M-4 -4L4 4M-4 4L4 -4",
+  contact: "M-6 0L0 -6L6 0L0 6Z",
   player: "M-6 -5L8 0L-6 5L-3 0Z",
 };
 type Glyph = keyof typeof glyphs;
@@ -47,6 +49,38 @@ function ring(ctx: Context, p: Pt, r: number, color: string, end = 1) {
   ctx.strokeStyle = color;
   ctx.lineWidth = 2;
   ctx.stroke();
+}
+
+// These are the remaining walkable segments from the simulation. Never
+// infer a shortcut to the player, even when no path was found.
+function planLine(ctx: Context, start: Pt, points: Pt[], searching: boolean, time: number) {
+  if (!points.length) return;
+  const color = searching ? sweep : chase;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(start.x, start.y);
+  let previous = start,
+    length = 0;
+  for (const p of points) {
+    ctx.lineTo(p.x, p.y);
+    length += dist(previous, p);
+    previous = p;
+  }
+  ctx.strokeStyle = "rgba(12,24,35,0.66)";
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.8;
+  // At very high zoom avoid subdividing long off-screen segments.
+  if (length < 100000) ctx.setLineDash(searching ? [4, 5] : [7, 5]);
+  ctx.lineDashOffset = -time * (searching ? 10 : 18);
+  ctx.stroke();
+  ctx.restore();
+  if (searching) {
+    ring(ctx, previous, 3.5, color);
+    ctx.fillStyle = ink;
+    ctx.fill();
+  }
 }
 
 // Keep the text in CSS pixels. Reserve the markers before placing any label.
@@ -208,8 +242,8 @@ export function drawVisit(
     const r = enemy ? 9 : 8;
     if (accent) {
       ctx.save();
-      if (accent === chase) {
-        ctx.setLineDash([5, 4]);
+      if (accent === chase || accent === sweep) {
+        ctx.setLineDash(accent === sweep ? [2, 4] : [5, 4]);
         ctx.lineDashOffset = -time * 14;
       }
       ring(ctx, p, accent === fight ? 15 + Math.sin(time * tau * 2) : 14, accent);
@@ -271,11 +305,53 @@ export function drawVisit(
     const searching = new Set<string>(),
       pickups = new Map<string, VisitEvent>(),
       recent = new Map<string, VisitEvent>(),
+      plans = new Map((blind ? [] : state.navigation).map((n) => [n.id, n])),
       chasing = new Set(state.chasing),
+      sweeping = new Set(state.sweeping),
       fighting = new Set(state.fighting);
+    if (!blind) {
+      // A group may share a last contact. Draw the location only once.
+      const centers = new Map<string, { p: Pt; search: boolean }>();
+      for (const actor of state.actors) {
+        const nav = plans.get(actor.id);
+        if (!nav) continue;
+        const search = nav.phase === "search";
+        planLine(ctx, screen(actor), nav.path.map(screen), search, time);
+        if (!nav.lost && !search) continue;
+        const p = screen(nav.last);
+        const key = Math.round(p.x / 8) + "/" + Math.round(p.y / 8);
+        if (search || !centers.has(key)) centers.set(key, { p, search });
+      }
+      const r = (config.searchRadius * cam.zoom) / scene.scale;
+      for (const { p, search } of centers.values()) {
+        const color = search ? sweep : chase;
+        if (search && r > 7 && p.x + r >= 0 && p.y + r >= 0 && p.x - r <= width && p.y - r <= height) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r, 0, tau);
+          ctx.strokeStyle = "rgba(195,160,255,0.76)";
+          ctx.lineWidth = 1.4;
+          if (r < 10000) ctx.setLineDash([5, 5]);
+          ctx.stroke();
+          ctx.restore();
+        }
+        if (!visible(p)) continue;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.fillStyle = ink;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.8;
+        ctx.fill(glyph("contact"));
+        ctx.stroke(glyph("contact"));
+        ctx.fillStyle = color;
+        ctx.fillRect(-1, -1, 2, 2);
+        ctx.restore();
+        tag(p, en ? "Last contact" : "最后感知点", color, 6, 7);
+      }
+    }
     const verbs = en
-      ? { spot: "Spotted", seen: "Seen", heard: "Heard", escape: "Lost" }
-      : { spot: "发现", seen: "被看见", heard: "被听见", escape: "脱离追击" };
+      ? { spot: "Spotted", seen: "Seen", heard: "Heard", escape: "Gave up" }
+      : { spot: "发现", seen: "被看见", heard: "被听见", escape: "停止追踪" };
     const kinds = new Map(run.roll.enemies.map((e) => [e.actor.id, e.kind]));
     const down = state.hp <= 0 && run.outcome === "down";
     for (const event of run.events) {
@@ -301,10 +377,7 @@ export function drawVisit(
       ctx.lineTo(to.x, to.y);
       ctx.lineWidth = color === fight ? 2.6 : 1.6;
       ctx.strokeStyle = color;
-      if (color === chase) {
-        ctx.setLineDash([7, 5]);
-        ctx.lineDashOffset = -time * 18;
-      } else if (color !== fight) ctx.setLineDash([3, 4]);
+      if (color !== fight) ctx.setLineDash([3, 4]);
       ctx.stroke();
       ctx.restore();
     };
@@ -341,11 +414,27 @@ export function drawVisit(
       const event = recent.get(actor.id);
       const p = screen(actor),
         color = enemyColor(kind);
-      const accent = fighting.has(actor.id) ? fight : chasing.has(actor.id) ? chase : undefined;
+      const accent = fighting.has(actor.id)
+        ? fight
+        : sweeping.has(actor.id)
+          ? sweep
+          : chasing.has(actor.id)
+            ? chase
+            : undefined;
       let title = enemyName(kind, en);
-      if (accent) {
-        link(p, accent);
-        title += accent === fight ? (en ? " · In combat" : " · 交战") : en ? " · Chasing" : " · 追击";
+      if (accent === fight) {
+        link(p, fight);
+        title += en ? " · In combat" : " · 交战";
+      } else if (accent === sweep) {
+        title += en ? " · Searching" : " · 搜寻中";
+      } else if (accent === chase) {
+        title += plans.get(actor.id)?.lost
+          ? en
+            ? " · Investigating"
+            : " · 前往最后感知点"
+          : en
+            ? " · Chasing"
+            : " · 追击";
       } else if (
         event &&
         (event.kind === "spot" || event.kind === "seen" || event.kind === "heard" || event.kind === "escape")
