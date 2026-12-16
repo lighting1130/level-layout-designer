@@ -98,7 +98,7 @@ export function drawVectors(ctx: CanvasRenderingContext2D, cam: Camera, list: Ve
 }
 
 /** 图形轮廓的采样点（用于命中测试） */
-function outline(v: VectorShape): { pts: Pt[]; closed: boolean } {
+export function outline(v: VectorShape): { pts: Pt[]; closed: boolean } {
   if (v.kind === "arc") return { pts: v.bend ? arcPoints(v.a, v.b, v.bend) : [v.a, v.b], closed: false };
   return vectorPolygon(v);
 }

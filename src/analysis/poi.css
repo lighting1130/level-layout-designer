@@ -1,0 +1,121 @@
+.llp-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.llp-panel .llp-block {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  border-top: 1px solid #414a59;
+  padding: 9px 0 3px;
+}
+.llp-panel .llp-row {
+  min-width: 0;
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: space-between;
+}
+.llp-panel .llp-row strong {
+  font-size: 13.5px;
+  color: #f0f4fb;
+}
+.llp-panel .llp-row > span:not(.llp-hint) {
+  white-space: nowrap;
+}
+.llp-panel .llp-row > label {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin: 0;
+  color: #bdc9d8;
+}
+.llp-panel .llp-row > label input[type="checkbox"] {
+  width: 14px;
+  margin: 0;
+  padding: 0;
+  height: 14px;
+  accent-color: #699eef;
+}
+.llp-panel .llp-block button {
+  font: inherit;
+  font-weight: 550;
+  flex: 0 1 auto;
+  min-width: 26px;
+  padding: 4px 7px;
+  min-height: 28px;
+  height: auto;
+  line-height: 1.25;
+  white-space: normal;
+}
+.llp-panel .llp-block button[aria-pressed="true"] {
+  background: #234870;
+  border-color: #7faeff;
+  color: white;
+}
+.llp-panel .llp-row select,
+.llp-panel .llp-block input:not([type="checkbox"]) {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  border: 1px solid #424e61;
+  border-radius: 5px;
+  background: #191f29;
+  color: #e4ebf6;
+  padding: 4px 6px;
+  font: inherit;
+  height: 29px;
+  box-sizing: border-box;
+}
+.llp-panel .llp-row select:focus,
+.llp-panel .llp-block input:focus {
+  outline: 1px solid #7aa2f7;
+}
+.llp-panel .llp-hint {
+  color: #aebcce;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.llp-panel .llp-bad {
+  color: #ff8c85;
+}
+.llp-panel .llp-good {
+  color: #60e8bd;
+}
+.llp-panel .llp-table {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 4px 9px;
+  align-items: baseline;
+  font-size: 12px;
+}
+.llp-panel .llp-table > :not(:nth-child(3n + 1)) {
+  text-align: right;
+}
+.llp-panel .llp-table > :nth-child(3n + 1) {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.llp-panel .llp-event {
+  display: grid;
+  grid-template-columns: minmax(64px, 1fr) minmax(56px, 0.7fr) 54px 27px;
+  align-items: center;
+  gap: 4px;
+}
+.llp-panel .llp-event input:not([type="checkbox"]) {
+  width: 100%;
+}
+.llp-panel .llp-block > svg {
+  width: 100%;
+  height: 108px;
+  display: block;
+  border-radius: 6px;
+  background: #181f29;
+  cursor: crosshair;
+}

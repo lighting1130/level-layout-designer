@@ -58,6 +58,8 @@ export function sanitizeCustomIcons(list: unknown, known?: (id: string) => boole
 }
 
 export interface MapIcon {
+  /** Stable link from floor analysis, preserved across move / rotate. */
+  id?: string;
   /** 内置图标名，或 "u:<图片 id>" 表示自定义图标 */
   kind: string;
   /** 中心点（世界坐标） */
@@ -71,6 +73,7 @@ export interface MapIcon {
 
 export function sanitizeIcons(list: unknown, knownImage?: (id: string) => boolean): MapIcon[] {
   if (!Array.isArray(list)) return [];
+  const ids = new Set<string>();
   const ok = (k: unknown) => {
     if (isBuiltinIcon(k)) return true;
     if (typeof k !== "string") return false;
@@ -81,7 +84,9 @@ export function sanitizeIcons(list: unknown, knownImage?: (id: string) => boolea
     .filter((n: any) => n && ok(n.kind) && [n.x, n.y, n.size].every((v) => typeof v === "number" && isFinite(v)) && n.size > 0)
     .map((n: any) => {
       const rot = typeof n.rot === "number" && isFinite(n.rot) ? normRot(n.rot) : 0;
-      return { kind: n.kind, x: n.x, y: n.y, size: n.size, ...(rot ? { rot } : {}) };
+      const id = typeof n.id === "string" && /^[A-Za-z0-9_.:-]{1,96}$/.test(n.id) && !(n.id in Object.prototype) && !ids.has(n.id) ? n.id : undefined;
+      if (id) ids.add(id);
+      return { ...(id ? { id } : {}), kind: n.kind, x: n.x, y: n.y, size: n.size, ...(rot ? { rot } : {}) };
     });
 }
 

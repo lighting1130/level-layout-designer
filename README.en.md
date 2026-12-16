@@ -46,6 +46,17 @@ It is a single self-contained HTML file with all the code inside. You can send i
 
 ![Exported image](docs/images/export-en.png)
 
+## Level analysis
+
+Choose a floor, open **Analysis** and try the **Sample** to compare two approaches to an arrivals hall. The sample runs separately from your project.
+
+- Draw paths, click a route to see leg lengths and travel times for normal and heavy loads, and compare sight and sound exposure.
+- Check views from doorways, play back patrols and estimate exposure over a full trip.
+- Mark POIs, link mechanisms and inspect loot density, passage widths and the tension curve.
+- Export the current floor as a PDF report, PNG, layered SVG or interactive offline HTML.
+
+Speed, sight and sound settings are editable design assumptions. Hearing uses straight-line distance. See the [guide in Chinese](docs/analysis.md) for details.
+
 ## Screenshots
 
 **Generate a layout from a reference image**: import a floor plan and click **Generate layout from this image…**. Smart detect works out walls, floor, grass, water and lava from the colors, previews the result on the canvas, and applies it in one step.
