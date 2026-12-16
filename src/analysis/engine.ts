@@ -158,6 +158,12 @@ function positions(entry: Prepared, time: number) {
   });
 }
 
+/** Advance patrols without recomputing exposure for every route. */
+export function actorsAt(scene: Scene, time: number) {
+  const entry = setup(scene);
+  return entry.paths.size ? positions(entry, time) : entry.actors;
+}
+
 /** Results describe the field at the specified instant. Totals are disjoint:
  * [neither, only seen, only heard, both], in metres. Layer toggles never alter
  * perception. Use sense() at the animated position for live playback. */

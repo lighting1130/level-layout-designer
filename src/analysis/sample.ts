@@ -129,6 +129,18 @@ export function example(en: boolean): Scene {
   );
   data.poi.loot.loot = "rare";
   data.poi.showAreas = false;
+  // These candidates only participate in the visit simulator.
+  data.visit.seed = 55;
+  data.visit.points = [
+    { id: "service", kind: "enemy", type: "random", ...pt(3, 23.25) },
+    { id: "west-hall", kind: "enemy", type: "guard", ...pt(10.5, 16) },
+    { id: "baggage", kind: "enemy", type: "random", ...pt(34, 27) },
+    { id: "desk-guard", kind: "enemy", type: "random", ...pt(30, 11) },
+    { id: "cart", kind: "loot", type: "supplies", ...pt(9.2, 26) },
+    { id: "desk", kind: "loot", type: "random", ...pt(6.9, 16.5) },
+    { id: "locker", kind: "loot", type: "medical", ...pt(31, 22.8) },
+    { id: "lobby", kind: "loot", type: "random", ...pt(18, 21) },
+  ];
   return {
     cells: [],
     vectors,

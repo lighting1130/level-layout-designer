@@ -4,7 +4,7 @@
 
 Draw multi-level maps in your browser and compare travel times and sight lines from different entrances. Share a map with clickable routes, or import the same project into Unreal Engine to build a whitebox at the scale you drew.
 
-[Try the sample](#try-the-arrivals-hall) · [Draw a map](#draw-a-map) · [Level analysis](#level-analysis) · [Save and export](#save-and-export) · [Shortcuts](#shortcuts) · [Unreal Engine](#import-into-unreal-engine) · [Development](#local-development)
+[Try the sample](#try-the-arrivals-hall) · [Draw a map](#draw-a-map) · [Level analysis](#level-analysis) · [POI runs](#poi-runs) · [Save and export](#save-and-export) · [Shortcuts](#shortcuts) · [Unreal Engine](#import-into-unreal-engine) · [Development](#local-development)
 
 ## Try the arrivals hall
 
@@ -102,6 +102,27 @@ On your own map, use **Senses → Observe from a door…** to create a viewpoint
 
 Green shows the player's view, blue-gray marks occluded angles and red shows enemy vision. The solid purple circle represents walking and the dashed circle represents running. Hearing uses straight-line distance. The estimate excludes wall attenuation and AI alert or targeting behavior.
 
+### POI runs
+
+How long do you have before the first encounter? Can anyone see you while you search? Open **Sample → POI runs**, select **East view** and keep seed `55` and **Full route**. Switch stages to compare the first enemy you see.
+
+| Stage | First sight | Enemy |
+| --- | ---: | --- |
+| Early | 5.00 s | Scavenger |
+| Mid | 2.83 s | Guard |
+| Late | 0.00 s | Goldcrest captain |
+
+Check **Player view** and press **Play** to reveal enemies as they enter your line of sight. After the run, click an event or a colored bar. Compare the search intervals with the times enemies could see or hear you. Choose **New run** to change the seed, or enter a previous seed to replay it.
+
+![South entry at mid stage with timed visibility, hearing and search intervals](docs/images/visits-en.png)
+
+On your own map, open **Analysis → POI runs**.
+
+1. Select a route. If you select a POI, the clock starts on first entry and stops on first exit.
+2. Use **Edit spawns** to place enemies and loot. Choose a type or leave it random. Enabled map enemies and existing loot also participate by default.
+3. Use **Stage rules** to tune spawn chances, captain share, rare loot and time spent searching. You choose the stage manually. The default odds are examples for playtesting.
+4. Click **Compare stages** to run the same 20 seeds at each stage. Compare median time to first sight, runs without sightings and average items found. **Save CSV** gives you every seed and result.
+
 ### Patrols, points of interest and layers
 
 | Question | Where to look |
@@ -127,6 +148,7 @@ The browser attempts to save locally. Press `Ctrl+S` to download a backup before
 | --- | --- | --- |
 | A project you can edit | **Save JSON** on the drawing canvas or in Analysis | All floors, legends, reference images, notes and per-floor analysis in one JSON file |
 | Floor plans | **Export image** on the drawing canvas | Current floor PNG, ZIP of individual PNGs or a tall composite |
+| 60 runs across three stages | Analysis → POI runs → Compare stages → Save CSV | Seed, first enemy, sight and hearing times, items found and total time |
 | A report with route statistics | Analysis → Export → PDF report | Image-based PDF of the current floor |
 | Selectable text and vector lines | Analysis → Export → Print · vector PDF | Choose Save as PDF in the print dialog |
 | Clickable routes and layer switches | Analysis → Export → Offline HTML | A self-contained, read-only viewer |
