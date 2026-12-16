@@ -50,6 +50,27 @@ const east = analyze(alternate, 0).results[1];
 near(east.length, 46);
 near(east.totals[3], 6.91);
 near(east.totals[2] + east.totals[3], 21.99);
+const preview = example(true);
+const { routes, actors } = preview.data;
+const visible = () => routes.filter((r) => r.visible).map((r) => r.id);
+const active = () => actors.filter((a) => a.active).map((a) => a.id);
+assert.deepEqual(visible(), ["south", "east"]);
+api.setEntryView(preview.data, "east");
+assert.deepEqual(active(), ["east-g", "east-view"]);
+assert.deepEqual(visible(), ["east"]);
+const eye = actors.find((a) => a.id === "east-view");
+assert.deepEqual([eye.x / 32, eye.y / 32, eye.rot, eye.fov, eye.range], [39.5, 18, 180, 100, 24]);
+assert.deepEqual(analyze(preview, 0).results[1], east);
+routes[1].name = "My east route";
+eye.range = 19;
+api.setEntryView(preview.data, "both");
+assert.deepEqual(visible(), ["south", "east"]);
+assert.deepEqual(active(), ["east-g", "east-view"]);
+api.setEntryView(preview.data, "south");
+assert.deepEqual(visible(), ["south"]);
+assert.deepEqual(active(), ["guard", "view"]);
+assert.equal(eye.range, 19);
+assert.equal(routes[1].name, "My east route");
 for (const [gait, weight, speed, radius] of [
   ["walk", 74, 3, 8],
   ["walk", 75, 2, 12],
@@ -74,7 +95,7 @@ const moved = bindIcons(
 );
 assert.equal(moved.actors[0].x, s.data.actors[0].x + 3);
 assert.equal(moved.actors[0].rot, 63);
-assert.equal(bindIcons(moved, [], false).actors.length, 1);
+assert.equal(bindIcons(moved, [], false).actors.length, 2);
 assert.equal(baseLayers(s).icons.length, 4);
 const hide = {
   ...s,
