@@ -146,6 +146,37 @@ export function panel(host: HTMLElement, t: Panel) {
     liveStats(area, r, scene.speed, en);
   }
   if (t.tab === "routes") {
+    const running = d.gait === "run";
+    const rates = running ? [profile.run, profile.heavyRun] : [profile.walk, profile.heavyWalk];
+    if (route && result && !t.mode) {
+      const trip = el(host, "div", "", "an-trip");
+      const title = el(trip, "div");
+      el(title, "span", route.name).title = route.name;
+      el(title, "strong", fmt(result.length) + " m");
+      const heavy = d.weight >= profile.threshold;
+      const labels = [tr("普通", "Normal"), tr("高负重", "Heavy")];
+      rates.forEach((speed, i) => {
+        const current = i === Number(heavy);
+        const cell = el(trip, "div", "", current ? "is-current" : "");
+        const gait = running ? tr("奔跑", "Run") : tr("步行", "Walk");
+        el(cell, "span", labels[i] + " · " + gait);
+        el(cell, "strong", fmt(result.length / speed) + " s");
+        cell.title = fmt(speed) + " m/s";
+        if (current) cell.setAttribute("aria-current", "true");
+      });
+      if (!route.visible || !d.show.routes) {
+        btn(
+          host,
+          tr("显示已选动线", "Show selected route"),
+          () =>
+            commit((o) => {
+              o.show.routes = true;
+              o.routes.find((r) => r.id === route.id)!.visible = true;
+            }),
+          "an-wide",
+        );
+      }
+    }
     if (t.mode === "route") {
       head(tr("绘制动线", "Draw route") + " · " + t.draft);
       help(
@@ -301,7 +332,6 @@ export function panel(host: HTMLElement, t: Panel) {
       );
       if (result) {
         const split = section(tr("分段距离与计时", "Legs & timing"));
-        const rates = d.gait === "run" ? [profile.run, profile.heavyRun] : [profile.walk, profile.heavyWalk];
         const table = el(split, "table");
         const top = el(table, "tr");
         for (const v of en ? ["Leg", "Length", "Normal", "Heavy"] : ["路段", "长度", "普通", "负重"]) el(top, "th", v);
@@ -652,7 +682,9 @@ export function liveStats(host: HTMLElement, r: Result, speed: number, en: boole
   bar.className = "an-strip";
   const table = document.createElement("table");
   const title = document.createElement("strong");
-  title.textContent = fmt(r.length) + " m   /   " + fmt(r.length / speed) + " s";
+  title.textContent = host.dataset.live
+    ? (en ? "Sense coverage · " : "视听分布 · ") + fmt(r.length) + " m"
+    : fmt(r.length) + " m   /   " + fmt(r.length / speed) + " s";
   for (const { state, from, to } of r.spans) {
     const i = document.createElement("i");
     i.style.width = ((to - from) * 100) / (r.length || 1) + "%";

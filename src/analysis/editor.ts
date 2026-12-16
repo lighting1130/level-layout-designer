@@ -13,7 +13,7 @@ import { drawPoi, drawPoiDraft, poiClick, poiPanel } from "./poi";
 import { exportTab } from "./exports";
 import { fmt, panel, liveStats, statusNames, type Panel, type Tab } from "./panels";
 import { inks, type Analysis, type Pt, type Scene, type Tools } from "./types";
-import { example } from "./sample";
+import { example, sampleViews, setEntryView, type EntryView } from "./sample";
 
 interface Host extends Pick<Tools, "scene" | "title" | "level" | "en" | "images"> {
   view: Pt & { zoom: number };
@@ -94,9 +94,10 @@ export function openAnalysis(host: Host, demo = false) {
     timeline = get<HTMLInputElement>(".an-play input"),
     rate = get<HTMLSelectElement>(".an-play select"),
     preview = get<HTMLInputElement>(".an-tail input");
+  type Snapshot = { data: Analysis; selected: string; actor: string };
   const cam = new Camera(),
-    history: Analysis[] = [],
-    future: Analysis[] = [];
+    history: Snapshot[] = [],
+    future: Snapshot[] = [];
   let width = 0,
     height = 0,
     pixelRatio = 1,
@@ -253,7 +254,7 @@ export function openAnalysis(host: Host, demo = false) {
       refresh();
       return;
     }
-    history.push(before);
+    history.push({ data: before, selected, actor });
     if (history.length > 100) history.shift();
     future.length = 0;
     apply(updated);
@@ -265,13 +266,15 @@ export function openAnalysis(host: Host, demo = false) {
     fn(next);
     record(before, next);
   }
-  function undo(from: Analysis[], to: Analysis[]) {
+  function undo(from: Snapshot[], to: Snapshot[]) {
     const back = from.pop();
     if (!back) return;
-    to.push(scene.data);
+    to.push({ data: scene.data, selected, actor });
+    selected = back.selected;
+    actor = back.actor;
     mode = "";
     draft = [];
-    apply(back);
+    apply(back.data);
   }
   function pick(id: string, who = false) {
     pause();
@@ -382,11 +385,59 @@ export function openAnalysis(host: Host, demo = false) {
       },
     };
   }
+  const entries: [EntryView, HTMLButtonElement][] = [];
+  if (demo) {
+    const bar = document.createElement("div");
+    bar.className = "an-entries";
+    bar.setAttribute("role", "group");
+    bar.setAttribute("aria-label", tr("入口视角", "Entry views"));
+    get(".an-history").before(bar);
+    const views = {
+      south: tr("南门视角", "South view"),
+      east: tr("东门视角", "East view"),
+      both: tr("双线对比", "Both routes"),
+    };
+    for (const view of Object.keys(views) as EntryView[]) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = views[view];
+      b.dataset.entry = view;
+      b.title =
+        view === "both"
+          ? tr("保留当前敌人，显示两条进场路线", "Show both routes with the current enemies")
+          : tr("切换入口路线、观察点和敌人", "Switch entry route, observer and enemy");
+      b.onclick = () => {
+        commit((data) => setEntryView(data, view));
+        if (view !== "both") actor = sampleViews[view].guard;
+        pick(view === "both" ? (selected === "east" ? "east" : "south") : view);
+        fit();
+      };
+      bar.append(b);
+      entries.push([view, b]);
+    }
+  }
   function refresh(reset = false) {
     const scroll = reset ? 0 : side.scrollTop;
     const folds = Array.from(side.querySelectorAll("details")).map((a) => a.open);
     cmd("undo").disabled = !history.length;
     cmd("redo").disabled = !future.length;
+    if (demo) {
+      const { actors, routes, show } = scene.data;
+      const visible = (id: string) => show.routes && routes.some((r) => r.id === id && r.visible);
+      for (const [view, b] of entries) {
+        const pair = view === "both" ? undefined : sampleViews[view];
+        const required = pair ? [view] : ["south", "east"];
+        b.disabled =
+          !required.every((id) => routes.some((r) => r.id === id)) ||
+          !!(pair && !actors.some((a) => a.id === pair.observer));
+        const on =
+          required.every(visible) &&
+          (!pair ||
+            (!visible(view === "south" ? "east" : "south") &&
+              [pair.guard, pair.observer].every((id) => actors.some((a) => a.id === id && a.active))));
+        b.setAttribute("aria-pressed", String(on));
+      }
+    }
     root
       .querySelectorAll<HTMLButtonElement>("[data-tab]")
       .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tab === tab)));

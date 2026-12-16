@@ -82,6 +82,7 @@
   border-color: #6d8395;
 }
 .an-editor button.is-on,
+.an-editor .an-entries button[aria-pressed="true"],
 .an-editor .an-tabs button[aria-pressed="true"] {
   color: var(--an-mint);
   border-color: #458a81;
@@ -140,6 +141,14 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   color: #aebdca;
+}
+.an-entries {
+  display: flex;
+  gap: 4px;
+  margin-right: 8px;
+}
+.an-entries button {
+  white-space: nowrap;
 }
 .an-history {
   gap: 3px;
@@ -369,6 +378,44 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.an-trip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  border: 1px solid var(--an-border);
+  background: var(--an-deep);
+  border-radius: 9px;
+  padding: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.an-trip > div {
+  min-width: 0;
+  border-radius: 6px;
+  padding: 5px 6px;
+}
+.an-trip span,
+.an-trip strong {
+  display: block;
+}
+.an-trip span {
+  font-size: 11.5px;
+  color: var(--an-sub);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.an-trip strong {
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.an-trip .is-current {
+  background: #204044;
+  box-shadow: inset 0 0 0 1px #407e76;
+}
+.an-trip .is-current span,
+.an-trip .is-current strong {
+  color: var(--an-mint);
+}
 .an-editor .an-summary {
   border-radius: 8px;
   background: var(--an-deep);
@@ -377,7 +424,7 @@
   font-variant-numeric: tabular-nums;
 }
 .an-summary strong {
-  font-size: 18px;
+  font-size: 14px;
   color: var(--an-mint);
 }
 .an-strip {
@@ -452,6 +499,26 @@
   }
   .an-editor button {
     padding: 4px 7px;
+  }
+}
+@media (max-width: 780px) {
+  .an-top:has(.an-entries) {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .an-entries {
+    order: 1;
+    width: 100%;
+    margin: 0;
+  }
+  .an-entries button {
+    flex: 1;
+  }
+  .an-trip > div {
+    padding: 4px;
+  }
+  .an-trip span {
+    font-size: 11px;
   }
 }
 @media (max-width: 730px) and (orientation: portrait) {

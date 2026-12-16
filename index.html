@@ -12,8 +12,8 @@
     <div class="toolbar" id="toolbar">
       <div class="group">
         <input id="project-name" class="project-name" type="text" value="未命名关卡" aria-label="工程名称" title="工程名称（也是导出的文件名）" />
-        <button id="btn-export" title="把当前关卡导出为工程文件 (Ctrl+S)">导出</button>
-        <button id="btn-import" title="打开之前导出的工程文件 (Ctrl+O)">导入</button>
+        <button id="btn-export" title="把当前关卡导出为工程文件 (Ctrl+S)">保存工程</button>
+        <button id="btn-import" title="打开之前导出的工程文件 (Ctrl+O)">打开</button>
         <button id="btn-analysis" type="button" title="查看动线、视野、感知和模拟">关卡分析</button>
         <button id="btn-export-image" title="把楼层导出成 PNG 图片，底部带颜色和图标说明 (Ctrl+Shift+S)">导出图片</button>
         <input id="file-import" type="file" accept=".json,application/json" hidden />
@@ -31,6 +31,7 @@
       </div>
       <div class="sep"></div>
       <div class="group">
+        <button id="btn-help" title="快速上手与快捷键 (?)" aria-label="快速上手与快捷键">?</button>
         <button id="btn-lang" title="切换语言" aria-label="切换语言">EN</button>
       </div>
     </div>
@@ -295,6 +296,7 @@
       <span id="hud-zoom">100%</span>
       <button id="btn-zoom-out" title="缩小 (-)">−</button>
       <button id="btn-zoom-in" title="放大 (+)">+</button>
+      <button id="btn-fit" title="适应当前楼层内容 (F)">全图</button>
       <button id="btn-reset" title="回到原点 (0)">复位</button>
     </div>
     <div class="help">左键涂色 · 空格/右键/中键拖拽平移 · 滚轮缩放（放大后笔刷自动变细） · 右侧点颜色或按 1-9 选色</div>

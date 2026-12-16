@@ -1,184 +1,218 @@
 # Level Layout Designer
 
-[中文](README.md) | **English**
+[中文](README.md) · **English**　|　**[Open the editor](https://lighting1130.github.io/level-layout-designer/)** · [Offline editor](release/level-layout-designer.html)
 
-A layout drawing tool for game level design. It helps level designers sketch, iterate on and share top-down level layouts quickly.
+Draw multi-level maps in your browser and compare travel times and sight lines from different entrances. Share a map with clickable routes, or import the same project into Unreal Engine to build a whitebox at the scale you drew.
 
-## Goals
+[Try the sample](#try-the-arrivals-hall) · [Draw a map](#draw-a-map) · [Level analysis](#level-analysis) · [Save and export](#save-and-export) · [Shortcuts](#shortcuts) · [Unreal Engine](#import-into-unreal-engine) · [Development](#local-development)
 
-- Sketch level layouts fast: areas, paths, obstacles, spawn points, goals and more
-- Make changes and iterate on level ideas easily
-- Export and share layouts so the team can discuss them
-- Import into Unreal Engine and generate a same-scale whitebox in one click (see [Import into Unreal Engine](#import-into-unreal-engine-one-click-whitebox))
+## Try the arrivals hall
 
-## Use it online
+On first launch, choose **Try the arrivals hall**. From an existing map, open **Analysis → Sample** in the top bar. The sample runs separately. Choose **Exit sample** to return to your project.
 
-**Nothing to install. Open the page and start drawing:**
+1. Under **Routes**, select **South entry**. The top of the panel shows times for both loads and highlights the current one.
+2. Select **East entry** and expand **Legs & timing** to see the distance between turns. Press **Play** or drag the timeline to a point where the route changes color.
+3. Change **Load %** from 0 to 75. Watch the total time, footstep radius and purple sections change.
 
-👉 **[Open Level Layout Designer](https://lighting1130.github.io/level-layout-designer/)** (GitHub Pages)
+![South entry with normal and heavy travel times in the side panel](docs/images/route-en.png)
 
-![Overview](docs/images/overview-en.png)
+| Path to the same key | Distance | Running, normal load | Running, heavy load |
+| --- | ---: | ---: | ---: |
+| South entry | 20 m | 3.33 s | 5.56 s |
+| East entry | 46 m | 7.67 s | 12.78 s |
 
-> Anyone can open the GitHub Pages link. Every merge to `main` republishes it automatically; refresh after a few minutes to get the latest version.
->
-> The backup claude.ai link is private to the author by default. To let others use it, the author grants access from the **Share** menu at the top right of that page.
+The east route adds 26 m. The T2 profile uses 6 m/s and 3.6 m/s for the two loads. These estimates cover movement only. Allow extra time for doors, pickups and stops.
 
-The interface opens in Chinese or English depending on your browser language. Switch any time with the **EN / 中文** button at the right end of the top toolbar.
+**Want to move a wall or doorway?** Go back to the drawing canvas and choose **? → Open editable sample**. To keep changes made during the demo, click **Save JSON** before exiting the sample. Choose **Open** on the drawing canvas and load `arrivals.json`.
 
-### Use it offline (no network needed)
+## Draw a map
 
-1. Download [`release/level-layout-designer.html`](release/level-layout-designer.html) from this repository (open the file on GitHub, then click the "Download raw file" button at the top right)
-2. Double-click it to open it in Chrome, Edge, Firefox or Safari
+![The arrivals hall on the drawing canvas with the Analysis button, Levels panel and Color key](docs/images/overview-en.png)
 
-It is a single self-contained HTML file with all the code inside. You can send it straight to a colleague, or host it on any static site (GitHub Pages, an intranet server) as your own online copy.
+1. **Set the scale.** Name your project at the top left. At the bottom right, set the length of one base cell in meters. The default is 1 m. Zooming in reveals smaller subdivisions without changing the scale.
+2. **Draw the structure.** Pick a color in the **Color key**. Use **Brush** to fill cells or **Shape** to draw lines and rooms. Set the role of the wall color to **Wall**. For a low counter, use a second wall color with a height of 0.9 m.
+3. **Place entrances and goals.** Press `I` to add a door, key, chest or enemy. Press `V` to select the door, then `R` to turn its arrow toward the room. Press `N` to add a note.
+4. **Add levels.** Use **Levels** at the bottom left to add or switch floors. Set the elevation and default wall height for each one. Choose the floor to inspect and click **Analysis**.
 
-### Five-minute quick start
+Press `F` or click **Fit** to bring the current floor back into view. Press `0` to return to the origin. Refreshing the same tab restores your last position and zoom when session storage is available.
 
-1. **Name your project**: click "Untitled map" at the top left, type a name and press Enter
-2. **Paint terrain**: pick **Brush** (`B`) in the left column, choose a color in the **Color key** on the right (or press `1`-`9`), then click or drag on the canvas to fill cells. Scroll to zoom and hold Space while dragging to pan. Zoom in and the brush automatically paints smaller cells
-3. **Draw walls and paths**: **Shape** (`G`) draws rectangles, circles and polygons; **Arc** (`A`) draws curved paths, with optional arrowheads to show direction
-4. **Add icons and notes**: **Icon** (`I`) places stairs, chests, traps, save points and more; **Note** (`N`) adds a text note where you click
-5. **Add levels**: in the **Levels** panel at the bottom left, click "+ Level above" or "+ Level below"; switch with PageUp / PageDown
-6. **Save and share**:
-   - Your drawing is saved automatically in this browser, so it is still there when you come back
-   - **Export** saves a `.json` project file. Send it to someone and they can **Import** it to keep editing (also the way to move to another computer or browser)
-   - **Export image** (`Ctrl+Shift+S`) saves PNGs: one per level (in a ZIP) or all levels in one tall image, with the color and icon key along the bottom
+<details>
+<summary>Where are the controls on smaller screens?</summary>
 
-![Exported image](docs/images/export-en.png)
+The top bar keeps Save JSON, Open and Analysis visible. Use **•••** for image exports, reference images, undo, redo, clear, help and language. Tap **Floors**, **Colors** or **Options** to open a panel, then tap the canvas to close it. Use two fingers to pan and zoom.
+
+![Phone layout and start panel](docs/images/compact-en.png)
+
+</details>
+
+<details>
+<summary>Trace a reference image or align several screenshots</summary>
+
+Click **Reference**, drop an image onto the canvas or paste with `Ctrl+V`. Use **Select** to move, resize or rotate it. Pink guides show alignment. Hold `Alt` to disable snapping temporarily. Lock the image to draw over it, then double-click it with **Select** to pick it again.
+
+Select the image and click **Generate layout from this image…**. **Smart detect** identifies walls, floors, grass, water and lava. Use **Match colors** for a fixed palette or **Line art** for black-and-white scans. Adjust the cell size and noise filtering, check the preview and click **Generate**. Processing happens in the browser. You can undo the conversion in one step.
+
+![Reference image detection settings](docs/images/smart-layout-en.png)
+![Source image and converted map](docs/images/smart-layout-result.png)
+![Pink guides for aligning images](docs/images/image-snap-en.png)
+
+</details>
+
+<details>
+<summary>Edit shapes, selections, icons and notes</summary>
+
+- Choose **Cells** for grid-based arcs and shapes, or **Smooth** for vector strokes. Hold `Shift` to draw a square or circle. For an arc, place both endpoints, then click to set the bend.
+- Drag the edges or corners of a selection to resize it. Hold `Shift` on a corner to keep the aspect ratio. Pick a color to recolor the selection. Turn off **Scale icons with the selection** to preserve icon sizes.
+- Use **Import icons** for PNG, SVG, JPG or WebP files. Select an icon to enter its size in meters. Names in the **Icon key** appear in image exports.
+- Move a note and its pin separately. Double-click the text to edit it.
+
+![Handles for resizing a selection and its icons](docs/images/selection-resize-en.png)
+
+</details>
 
 ## Level analysis
 
-Choose a floor, open **Analysis** and try the **Sample** to compare two approaches to an arrivals hall. The sample runs separately from your project.
+### Measure a route
 
-- Draw paths, click a route to see leg lengths and travel times for normal and heavy loads, and compare sight and sound exposure.
-- Check views from doorways, play back patrols and estimate exposure over a full trip.
-- Mark POIs, link mechanisms and inspect loot density, passage widths and the tension curve.
-- Export the current floor as a PDF report, PNG, layered SVG or interactive offline HTML.
+Arcs and arrows on the drawing canvas mark directions. To measure a path, choose **Routes → Draw route**. Click the start, turns and end. Press `Enter` or double-click to finish. Drag a vertex to move it or double-click a segment to insert a vertex.
 
-Speed, sight and sound settings are editable design assumptions. Hearing uses straight-line distance. See the [guide in Chinese](docs/analysis.md) for details.
+Click a route name to inspect it. Its checkbox controls visibility. If the path is hidden, click **Show selected route** to bring it back. You can show or hide all routes of a type, including Main, Side, Search, Exit and Patrol. Expand **Compare routes** to see length, time and exposed distance.
 
-## Screenshots
+For color-coded segments, turn on **Sense colors** and enable at least one enemy. Patrols retain their own line color.
 
-**Generate a layout from a reference image**: import a floor plan and click **Generate layout from this image…**. Smart detect works out walls, floor, grass, water and lava from the colors, previews the result on the canvas, and applies it in one step.
+| Gray | Blue | Purple | Orange |
+| --- | --- | --- | --- |
+| Neither | Seen only | Heard only | Seen and heard |
 
-![Generate a layout from a reference image](docs/images/smart-layout-en.png)
+At 0% load with the default enemy, running the south route gives 9.21 m of sound-only exposure and 9.12 m of combined exposure. That makes 18.33 m within earshot. Overlapping coverage from multiple enemies counts once.
 
-![The source image and the generated layout](docs/images/smart-layout-result.png)
+### Check the view from the east door
 
-**Resize a selection**: drag the corner or edge handles of the selection box to resize cells, shapes, icons and notes together. Each selected icon has small corner dots to resize only the icons; the panel also takes an icon size in meters, and **Scale icons with the selection** can be turned off.
+1. Choose **East view** at the top of the sample to switch the route, observer and enemy together. **South view** switches back.
+2. Open **Senses** and select **East doorway** in the actor list. Its heading is 180°, FOV is 100° and range is 24 m. Change the sample distance and watch the blind spots change.
+3. Select **Probe** and click a counter or corner to check distance, visibility and the first obstruction.
 
-![Selection resize and icon handles](docs/images/selection-resize-en.png)
+For a comparison with the same enemies, click **Both routes** and select each route by name. This keeps the current enemies active.
 
-**Reference image snapping**: while you drag a reference image it snaps to grid lines and to the edges and center lines of other images, with pink guide lines, so several screenshots line up seamlessly.
+![East doorway with the player view, blind spots, enemy vision and hearing circles](docs/images/east-entry-en.png)
 
-![Reference image snapping](docs/images/image-snap-en.png)
+On your own map, use **Senses → Observe from a door…** to create a viewpoint. Headings increase clockwise from 0° pointing right.
 
-**Real-world scale**: by default 1 cell = 1 meter, with meter labels on the axes; change the scale at the bottom right. Each color key entry says what it becomes in the engine (wall, floor, water, hazard…), and the bottom of the Levels panel sets elevation and wall height, which the UE importer uses directly.
+Green shows the player's view, blue-gray marks occluded angles and red shows enemy vision. The solid purple circle represents walking and the dashed circle represents running. Hearing uses straight-line distance. The estimate excludes wall attenuation and AI alert or targeting behavior.
 
-![Sample project with engine settings](docs/images/web-sample-en.png)
+### Patrols, points of interest and layers
 
-## Features
+| Question | Where to look |
+| --- | --- |
+| How long is the player exposed while both sides move? | In **Senses**, assign a **Patrol path** to an active enemy and set speed, wait and turn time. In **Routes**, select a player path and click **Simulate full trip**. The simulation starts at 0 s. The comparison table uses the current frame. |
+| What changes when enemies spawn elsewhere? | In **Senses**, give candidates the same group name, set the count and click **Reroll groups**. |
+| How far apart are two POIs? | In **POI**, choose a route. Click **New area** and pick opposite corners. Add a second area to compare center-to-center distance with distance along the route. |
+| Where are the rewards and triggers? | In **POI**, check loot quality and items per 100 m². Choose **Link two icons** and select the key or switch first, then the door or objective. |
+| Does the character fit? | Under **POI → Clearance**, enter the character diameter and use **Scan path** or **Scan doors**. Clear the probes and rescan after moving walls or routes. |
+| Where does the pace change? | Click the **Tension and rest** curve in **POI** to add an event. The initial estimate uses sight and sound coverage. Adjust the 0–100 score using playtest notes. |
+| How do I inspect layers? | In **Layers**, buttons 01–04 progressively add structure, low cover, enemies, then loot and mechanisms. Individual checkboxes work independently. Deeper heat map colors indicate longer coverage. |
+| How do I change the assumptions? | Edit speeds, load threshold, footstep distances and vision in **Profiles**. Name and save the profile. Choose **Update existing actors** to apply vision settings to actors already on the map. |
 
-- Infinite grid: drag to pan, scroll to zoom around the cursor, trackpad pinch and two-finger scroll, two-finger touch zoom
-- Endless subdivision: zooming in splits each cell into 10×10 smaller cells, zooming out merges them, and grid levels fade smoothly between each other
-- Only the visible area is drawn, so panning far away never slows down
-- Origin axes (red X, green Y); the bottom right shows the cursor position (in meters) and the zoom level
-- Real-world scale: by default 1 cell = 1 meter; change it in the **1 cell = _ m** field at the bottom right (for example 0.5 or 2). It is saved in the project file. Meter labels run along the axes, and their spacing adapts to the zoom (1, 2, 5, 10, 20, 50 … m, or 50 cm, 10 cm and so on when zoomed in). Brush size, cursor position, the size of the shape being drawn (width × height, length) and the scale on exported images are all shown in meters. Untick **Rulers** to hide the labels
-- Brush: click or drag to fill the cell under the cursor. The brush size follows the zoom: it paints whatever cell size you see on screen (10×10 cells when zoomed out, 1/10 or 1/100 of a cell when zoomed in)
-- **Color key** panel on the right: 9 default colors named after level elements (wall, floor, grass, water, lava, spawn, goal, enemy, item). Click to pick; edit any color or name directly, add, delete or reset to defaults. Changing a color updates every cell that uses it
-- Arc tool: press to set the start, drag to the end and release (or click start then end), then move the mouse to set the bend and click to confirm (Esc cancels). Arcs and lines can have an arrowhead at the end, the start or both
-- Shapes: line, rectangle, circle/ellipse, triangle, diamond, hexagon, and regular polygons with 3–64 sides. Outline by default, with an optional **Fill**; hold Shift for squares, circles and regular shapes. Endpoints snap to cell centers, shapes are rasterized at the current brush cell size, and each shape is one undo step
-- Arcs and shapes have two modes: **Cells** fills cell by cell; **Smooth** draws vector lines that stay crisp at any zoom and snap to grid intersections. Stroke width is set separately (1–99 cells in cell mode, down to 0.1 cell in smooth mode; toolbar **Width** or `[` `]`). The eraser removes a whole smooth shape at once
-- Select (`V`): drag a box to select cells and smooth shapes on the current level, drag inside it to move (snapped to the grid), drag the corner or edge handles to resize it (snapped to the grid; hold Shift on a corner to keep proportions; cells are resampled, shapes, icons and notes scale with it), nudge with arrow keys (Shift for 10 cells), click a color (or press `1`-`9`) to recolor the selection, press `R` (or ↻ 90° in the panel) to rotate it 90° clockwise and `Shift+R` counterclockwise (icons and note text stay upright, and four turns bring it back exactly), `Delete` to remove, `Esc` to cancel, `Ctrl+A` to select the whole level. Moves and deletes are undoable
-- Notes (`N`): click empty canvas to add a text note, click a note to edit it. Drag the label or the pin separately and the leader line stretches to follow (this also works with the Select tool; a selected note moves as a whole). Double-click a note with any tool to edit. Notes belong to a level, notes on other levels are faded, and they can be selected, moved, deleted and undone
-- Icons (`I`): 21 level icons, including stairs up/down, ladder, door, locked door, key, chest, trap, save point, spawn, goal, boss, enemy, NPC, shop, heal, item, switch, teleporter, hazard and camera. Pick one and click to place it, sized in cells. **+ Import icons** turns your own images (PNG / SVG / JPG / WebP) into icons that you can rename or remove. The placement size is set in cells, with the size in meters shown next to it (`[` `]` change it quickly). Icons belong to a level and can be erased. With the Select tool, click an icon to select it and drag to move it; once selected, drag a corner to resize it proportionally, or type a size in meters in the panel's **Icon** row, click − / +, or press `[` `]` (several icons each scale around their own center; undoable). When a selection mixes cells, shapes and icons, each icon shows small dots on its corners: drag one to resize only the selected icons. Untick **Scale icons with the selection** in the panel to keep icon sizes when you resize the selection box (icons then only move)
-- Reference images: **Reference** in the top bar imports an image (you can also drop an image onto the canvas or paste a screenshot with Ctrl+V) to trace over beneath the grid. With the Select tool, drag to move, drag a corner to resize proportionally (hold Shift for free resizing), drag an edge to stretch one side, and drag the dot above the image to rotate it (hold Shift for 15° steps). While moving or resizing, images snap to grid lines and to the edges and center lines of other reference images, with pink guide lines; rotation snaps upright near 0°/90°/180°/270°. Untick **Snap** in the panel to turn this off, or hold Alt to skip it for one drag. Or type an angle or use ↺ / ↻ in the panel to turn 90° (`R` works too); the panel sets opacity, lock, bring to front and delete. Locked images let clicks pass through; double-click with the Select tool to select one again. Reference images belong to a level and can be included in exports
-- Generate a layout from a reference image: select the image and click **Generate layout from this image…** in its panel. There are three methods. **Smart detect** (the default) works out the terrain from what the colors mean: black or dark gray lines and gray blocks are walls, blue and cyan are water, green is grass, bright red and orange are lava / damage, and beige, brown, light gray and the like are floor, while white background is skipped. Thin wall lines are still caught, and holes left by text and small icons are filled in. Each terrain uses the color-key entry of the same kind (walls, water and damage by engine type, grass by name); missing entries are added automatically, and you can untick any terrain. **Match colors** turns each cell into the closest color-key color (good for colored plans; black or dark gray lines can count as walls, and white background is skipped). **Line art** fills dark areas with one color (good for black-and-white drawings and scans). Choose the cell size (shown in meters), tolerance or darkness, which colors to use, and whether to remove specks. The canvas shows a preview first; click **Generate** to apply it as one undoable step. Everything runs in the browser and the image is never uploaded
-- Levels: 1F, 2F, B1 and so on. Add above or below, switch and delete in the **Levels** panel at the bottom left (PageUp / PageDown to switch). The current level is fully opaque and each level further away is fainter (40%, 16%, …); turn off **Show others** to hide them. Undo jumps to the level that changed
-- Eraser, undo/redo, and Clear (current level only); everything is saved automatically in the browser
-- Export image (`Ctrl+Shift+S`): current level only, one image per level (in a ZIP), or all levels in one tall image. Options: crop to content or the current view, resolution (8–64 pixels per cell), light or dark background, and whether to include grid lines, notes and reference images. Levels can share the same area so the images line up. Each image has the project and level name at the top and the color and icon key along the bottom; empty levels are skipped, and very large images are scaled down automatically
-- Icon key: under the Color key, the icons used in the map are listed, and their text can be changed to say what each one means (for example "Chest" to "Gold chest (random)"). Exported images use these descriptions
-- Export / import project files (`.json`, with all levels, notes, color key, project name and view). See [docs/project-file-format.md](docs/project-file-format.md) for the format (in Chinese)
-- Ready for game engine import (project file version 5): under each color key entry, pick what it becomes in the engine (**Wall / Floor / Water / Hazard / Marker (no geometry) / Ignore**); walls can have their own height (for example a 1.2 m low wall). The bottom of the Levels panel sets the current level's elevation and wall height (empty = defaults: 5 m per level, 4 m walls). Spawn, camera, door, stairs and similar icons show a small arrow for their facing, which turns when you rotate a selection with R. See [Import into Unreal Engine](#import-into-unreal-engine-one-click-whitebox) below
-- Panning is separate from painting: hold Space and drag, drag with the right or middle mouse button, or switch to the **Pan** tool; two-finger pan and zoom on touch screens
-- Chinese / English switch: the **EN / 中文** button at the right end of the top toolbar switches the interface, tips, default color and icon names, level names and exported images. Your choice is remembered
-- Shortcuts: `B` brush, `E` eraser, `A` arc, `G` shape, `I` icon, `H` pan, `1`-`9` pick a color, `Ctrl+Z` undo, `Ctrl+Shift+Z` redo, `Ctrl+S` export, `Ctrl+O` import, `0` reset view, `+` / `-` zoom
+**Hiding enemies only hides their markers.** Clear **Active** in **Senses** to exclude an enemy from the calculations. The [analysis guide in Chinese](docs/analysis.md) explains sampling and the example settings.
 
-## Import into Unreal Engine: one-click whitebox
+## Save and export
 
-The repository includes a UE 5.8 editor plugin, [Level Layout Importer](engine/unreal/LevelLayoutImporter), that turns an exported `.json` project file into a **whitebox at the same scale** in one go: walls, floors, water, hazards, door openings, stairs, player start, cameras, note text and a NavMesh bounds volume are all placed for you, with sizes suited to a third-person action RPG (4 m walls, 5 m per level and 2 × 3 m doors by default). It has been built and tested in UE 5.8.4.
+The browser attempts to save locally. Press `Ctrl+S` to download a backup before switching devices or clearing browser data.
 
-![The sample project generated as a whitebox in UE](docs/images/ue-whitebox.jpg)
+**Opening another project replaces all floors and clears undo history.** If you have work open, selecting or dropping a JSON file offers three choices. **Back up and open** downloads the current project first. **Open without backup** skips that step. **Cancel** keeps the current project open.
 
-### 1. Prepare in the web tool
+| What you need | Control | Output |
+| --- | --- | --- |
+| A project you can edit | **Save JSON** on the drawing canvas or in Analysis | All floors, legends, reference images, notes and per-floor analysis in one JSON file |
+| Floor plans | **Export image** on the drawing canvas | Current floor PNG, ZIP of individual PNGs or a tall composite |
+| A report with route statistics | Analysis → Export → PDF report | Image-based PDF of the current floor |
+| Selectable text and vector lines | Analysis → Export → Print · vector PDF | Choose Save as PDF in the print dialog |
+| Clickable routes and layer switches | Analysis → Export → Offline HTML | A self-contained, read-only viewer |
+| Artwork for a document | Analysis → Export → PNG · HD or Layered SVG | The current floor and its legend |
 
-1. In the **Color key** on the right, choose what each color becomes in the engine: **Wall / Floor / Water / Hazard / Marker (no geometry) / Ignore**. Walls can have their own height (for example a 1.2 m low wall); leave it empty to use the level's wall height.
-2. At the bottom of the **Levels** panel, set each level's **Elevation** and **Wall height** (empty = defaults: 5 m per level, 4 m walls).
-3. Put door and locked door icons on a wall (they cut a doorway). Put stairs up / stairs down icons in the middle of where the stairs go; the small arrow outside the icon is its facing (select it and press `R` to turn it), and the stairs climb in that direction. Stairs for a 5 m level are 7.5 m long, so leave room.
-4. Click **Export** in the top bar to save the `.json` project file.
+Analysis exports capture current positions and settings. Pause at the moment you want to show, check that the routes are visible and select the output layers. These selections leave the editor view unchanged.
 
-### 2. Install the plugin
+<details>
+<summary>View the export panel and sample map</summary>
 
-1. Copy the whole `engine/unreal/LevelLayoutImporter` folder into your UE project's `Plugins/` folder (create it if needed).
-2. The project must be able to compile C++: install Visual Studio 2022 with "Game development with C++". A Blueprint-only project asks to build the plugin the first time it opens; choose Yes.
-3. Open the project and make sure **Level Layout Importer** is enabled under **Edit → Plugins**.
+![Layer and format selection for analysis exports](docs/images/analysis-export-en.png)
+![A map exported from the drawing canvas](docs/images/export-en.png)
 
-### 3. Import
+</details>
 
-Open the level that should hold the whitebox, choose **Tools → Level Layout → Import Level Layout...**, pick the project file, adjust the options in the dialog and click **Import**. The whole import is one undo step, so one `Ctrl+Z` removes it all; importing the same project again replaces the previous result.
+**To edit offline**, open the [single-file editor](release/level-layout-designer.html) on GitHub, click **Download raw file** and open the downloaded HTML in a browser. Send the [JSON project](docs/project-file-format.md) along with it if a teammate needs to edit the map. The **EN / 中文** button switches languages.
 
-![Import Level Layout in the Tools menu](docs/images/ue-tools-menu.jpg)
+## Shortcuts
 
-You can also type a command in the Output Log's Cmd box (no spaces in the path):
+| Context | Controls |
+| --- | --- |
+| Drawing tools | `B` brush · `E` eraser · `V` select · `G` shape · `A` arc · `I` icon · `N` note · `H` pan |
+| Drawing canvas | `?` help · Wheel to zoom · Space and drag to pan · `F` fit · `0` reset view · `PageUp` / `PageDown` switch floors |
+| Drawing and selection | `1`–`9` pick color · `[` / `]` change stroke or icon size · `Ctrl+A` select current floor · `R` / `Shift+R` rotate · arrow keys nudge · `Delete` remove |
+| Editing and files | `Ctrl+Z` undo · `Ctrl+Shift+Z` redo · `Ctrl+S` save JSON · On the drawing canvas, `Ctrl+O` imports and `Ctrl+Shift+S` exports images. |
+| Analysis canvas | While drawing a route, right-click or press `Backspace` to remove the last point, `Enter` to finish and `Esc` to cancel. Space toggles playback when the canvas has focus. |
 
-```
+## Import into Unreal Engine
+
+[Level Layout Importer](engine/unreal/LevelLayoutImporter/README.md) is a UE 5.8 editor plugin that converts multi-level JSON projects into whiteboxes at the same scale. The web editor handles route timing, perception overlays and tension estimates. Try the importer with [SampleProject.json](engine/unreal/LevelLayoutImporter/Resources/SampleProject.json).
+
+1. **Prepare the project.** Set the role for each color in the **Color key**. In **Levels**, set the elevation and wall height. Defaults are 5 m between floors and 4 m walls. Place doors on walls and stair icons at the center of each flight. Press `R` to turn the selected icon. Choose **Save JSON** on the drawing canvas.
+2. **Install the plugin.** Copy the entire `engine/unreal/LevelLayoutImporter` folder into your UE project's `Plugins/` directory. On Windows, build the plugin with the Visual Studio 2022 “Game development with C++” workload. Check **Edit → Plugins** to confirm it is enabled.
+3. **Build the whitebox.** Open the target level, select **Tools → Level Layout → Import Level Layout...**, pick the JSON file, adjust the options and click **Import**. Reimporting the same project replaces its previous output. One `Ctrl+Z` undoes the import.
+
+![A whitebox generated from the sample project in Unreal Engine](docs/images/ue-whitebox.jpg)
+
+<details>
+<summary>Import menu, object mapping, stairs and console commands</summary>
+
+![Import Level Layout in the UE Tools menu](docs/images/ue-tools-menu.jpg)
+
+| Map element | UE result |
+| --- | --- |
+| Walls and floors | Merged wall cells and slabs with the top face at the floor elevation |
+| Water and hazards | Lowered slabs with PhysicsVolume or PainCausingVolume |
+| Filled circles, triangles and polygons | Extruded static meshes |
+| Doors and locked doors | Doorways measuring 2 × 3 m by default |
+| Stairs up or down | Straight flight and stairwell in the upper floor. Allow 7.5 m of run for a 5 m rise. |
+| Spawn and camera | PlayerStart and CameraActor |
+| Other icons and notes | Labeled placeholders or custom Blueprints, plus flat text |
+
+![Web project with engine settings](docs/images/web-sample-en.png)
+![Stairs and upper-floor opening](docs/images/ue-stairs.jpg)
+
+Adjust defaults under **Project Settings → Plugins → Level Layout Importer**. Walls and floors use Blockout Box when Blockout Tools is enabled and the engine Cube otherwise.
+
+The Output Log's Cmd box also accepts these commands. Keep spaces out of paths. The second command removes the objects generated for the named project.
+
+```text
 LevelLayout.Import D:/Levels/Level1.json
 LevelLayout.Remove Level1
 ```
 
-### What gets generated
+The [Python prototype](engine/unreal/prototype) handles basic imports without doors or stairs. The [plugin guide](engine/unreal/LevelLayoutImporter/README.md) covers Blueprint integration and testing in Chinese.
 
-| In the web tool | In UE |
-| --- | --- |
-| Cells and lines whose color is a Wall | Walls (neighboring cells are merged into large blocks, one box each) |
-| Floor | Floor slabs, top face at the level's elevation |
-| Water / Hazard | A slightly lower thin slab plus a water PhysicsVolume / damaging PainCausingVolume |
-| Filled circles, triangles, polygons | Static meshes extruded from the shape |
-| Door icons | A 2 × 3 m doorway cut into the wall |
-| Stairs up / stairs down icons | A straight staircase to the level above / below, with a stairwell cut into the upper floor |
-| Spawn / camera icons | PlayerStart / CameraActor |
-| Other icons | A small labeled cylinder, or your own Blueprint (an enemy spawner, a chest…) mapped in Project Settings |
-| Notes | Flat text (a font asset with Chinese glyphs is generated from a system font when needed) |
-
-![Multi-level whitebox: stairs and the stairwell in the level above](docs/images/ue-stairs.jpg)
-
-If the project has the **Blockout Tools** plugin from Fab enabled, walls and floors use its Blockout Box (with its grid material); otherwise the engine Cube is used. Change the defaults under **Project Settings → Plugins → Level Layout Importer**.
-
-See the plugin's own guide, [engine/unreal/LevelLayoutImporter/README.md](engine/unreal/LevelLayoutImporter/README.md) (in Chinese), for every option, the Python / Blueprint API and how to run the tests. If you would rather not compile C++, the [Python prototype](engine/unreal/prototype) does the basics (no doorways or stairs). Try it first with the sample project [SampleProject.json](engine/unreal/LevelLayoutImporter/Resources/SampleProject.json).
-
-## Layout
-
-- Left column: Select, Brush, Eraser, Arc, Shape, Note, Icon, Pan and the current color. Choosing Arc or Shape opens options next to it for shape type, fill, cell/smooth mode and width
-- Top bar: project name, Export, Import, Export image, Reference, Undo, Redo, Clear, and the language switch
-- Right: Color key and Icon key; bottom right: brush size, cell coordinates, zoom
+</details>
 
 ## Local development
 
-Requires Node.js 18+.
+Use Node.js 18+ and npm. Install dependencies and start Vite in the repository root.
 
 ```bash
-npm install
-npm run dev            # open the address shown in the terminal (default http://localhost:5173)
-npm run build          # type check + production build into dist/
-npm run build:single   # also bundle into one file: release/level-layout-designer.html
+npm ci
+npm run dev
 ```
 
-After changing the code, run `npm run build:single` and commit the new `release/level-layout-designer.html` to update the offline version. GitHub Pages updates automatically after a merge to `main` (the claude.ai link is republished separately).
+Open the URL shown in the terminal. Before committing application changes, run the tests and build the offline editor.
 
-## Tech stack
+```bash
+npm test
+npm run build:single
+```
 
-Vite + TypeScript. Rendering uses plain Canvas 2D and draws only the grid lines in view. The camera (world ↔ screen coordinates) is in `src/camera.ts`, grid drawing in `src/grid.ts`, painted cell data and drawing in `src/cells.ts`, and the interface text and translations in `src/i18n.ts`. The UE plugin and Python prototype live in `engine/unreal/`.
+`npm run build:single` runs the type check and production build, then generates `release/level-layout-designer.html`. Commit the updated offline file alongside application changes. Pushing to `main` triggers GitHub Pages deployment.
+
+The editor uses TypeScript and Canvas 2D. Start with [src/main.ts](src/main.ts) for drawing, [src/analysis](src/analysis) for simulations and reports, and the [project format guide](docs/project-file-format.md) for saved data.
 
 ## License
 
-[MIT License](LICENSE).
+[MIT License](LICENSE)

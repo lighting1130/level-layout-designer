@@ -1,6 +1,24 @@
-import type { Scene, Pt, Route } from "./types";
+import type { Analysis, Scene, Pt, Route } from "./types";
 import { createActor, motion, sanitizeAnalysis } from "./model";
 import type { VectorShape } from "../vectors";
+
+export const sampleViews = {
+  south: { guard: "guard", observer: "view" },
+  east: { guard: "east-g", observer: "east-view" },
+};
+export type EntryView = keyof typeof sampleViews | "both";
+
+// Swap only the bundled pair. Custom actors, edited coordinates, patrols and speeds survive.
+export function setEntryView(data: Analysis, view: EntryView) {
+  data.show.routes = true;
+  for (const [id, { guard, observer }] of Object.entries(sampleViews)) {
+    const route = data.routes.find((r) => r.id === id);
+    if (route) route.visible = view === "both" || view === id;
+    if (view !== "both") for (const a of data.actors) if (a.id === guard || a.id === observer) a.active = view === id;
+  }
+  if (view !== "both")
+    Object.assign(data.show, { enemies: true, observer: true, vision: true, hearing: true, colorize: true });
+}
 
 // Small, disposable example. It is never written into the open map.
 export function example(en: boolean): Scene {
@@ -89,6 +107,13 @@ export function example(en: boolean): Scene {
     g,
     { ...g, id: "east-g", iconId: "east-g", ...pt(38, 21.35), name: z("东门", "East"), rot: 205, active: false },
     { ...createActor("observer", pt(8, 31.5), data.profile, z("南门", "South")), id: "view", rot: 270, range: 23 },
+    {
+      ...createActor("observer", pt(39.5, 18), data.profile, z("东门入口", "East doorway")),
+      id: "east-view",
+      rot: 180,
+      range: 24,
+      active: false,
+    },
   ];
   data.groups.A = 1;
   const icons = [

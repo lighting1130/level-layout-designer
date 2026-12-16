@@ -1,4 +1,6 @@
 import { Camera } from "./camera";
+import { installCompactLayout } from "./compact";
+import { askReplace, fitDrawing, installStart, sampleProject } from "./workspace";
 import { openAnalysis, paintPreview } from "./analysis/editor";
 import { bindIcons, motion, sanitizeAnalysis, uid } from "./analysis/model";
 import type { Analysis, Scene } from "./analysis/types";
@@ -648,6 +650,7 @@ let saveTimer = 0;
 /** 上次写入本地的图片 id 列表；图片数据很大，只在增删图片时才重写 */
 let savedImageIds = "";
 let imageSaveWarned = false;
+let storageWarned = false;
 /** 所有楼层和撤销记录里还在用的图片 id */
 function usedImageIds(): Set<string> {
   const used = new Set<string>();
@@ -675,8 +678,12 @@ function flushSave() {
   saveTimer = 0;
   try {
     localStorage.setItem(FLOORS_KEY, JSON.stringify({ current: currentLevel, floors: floorData() }));
-  } catch { /* 存储不可用时忽略 */ }
-  try { localStorage.setItem(CUSTOM_ICONS_KEY, JSON.stringify(customIcons)); } catch { /* 忽略 */ }
+    localStorage.setItem(CUSTOM_ICONS_KEY, JSON.stringify(customIcons));
+    storageWarned = false;
+  } catch {
+    if (!storageWarned) toast(t("本地自动保存失败，请按 Ctrl+S 下载备份。"), true);
+    storageWarned = true;
+  }
   // 本地只存当前各楼层和图标库用到的图片（撤销记录里的不存）
   const live = liveImageIds();
   const ids = [...live].sort().join(",");
@@ -698,8 +705,29 @@ function save() {
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(flushSave, 300);
 }
-// 关闭或刷新页面前立即保存，避免丢失最后一笔
-window.addEventListener("pagehide", () => { if (saveTimer) flushSave(); });
+// Preserve the last camera in this tab, even if the user only panned after editing.
+const VIEW_KEY = "level-layout-designer.session-view.v1";
+function currentView() {
+  return { ...cam.screenToWorld(width / 2, height / 2), zoom: cam.zoom };
+}
+window.addEventListener("pagehide", () => {
+  if (saveTimer) flushSave();
+  try {
+    sessionStorage.setItem(VIEW_KEY, JSON.stringify({ ...currentView(), level: currentLevel, name: nameInput.value }));
+  } catch { /* The tab may have storage disabled. */ }
+});
+function restoreView() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? "null");
+    if (saved && saved.level === currentLevel && saved.name === nameInput.value &&
+        [saved.x, saved.y, saved.zoom].every(Number.isFinite) && saved.zoom >= 1e-6 && saved.zoom <= 1e9) {
+      cam.zoom = saved.zoom;
+      cam.centerOn(saved.x, saved.y, width / 2, height / 2);
+      return;
+    }
+  } catch { /* A stale view should never prevent opening the map. */ }
+  resetView();
+}
 try {
   const rawI = localStorage.getItem(IMAGES_KEY);
   const obj = rawI ? JSON.parse(rawI) : null;
@@ -2144,7 +2172,7 @@ renderIconPalette();
 
 // 直接粘贴截图（Ctrl+V）
 window.addEventListener("paste", (e) => {
-  if (document.getElementById("analysis-editor")) return;
+  if (document.querySelector("dialog[open]")) return;
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
   const item = [...(e.clipboardData?.items ?? [])].find((i) => i.type.startsWith("image/"));
   const file = item?.getAsFile();
@@ -2838,7 +2866,7 @@ function zoomCenter(factor: number) {
   requestRender();
 }
 window.addEventListener("keydown", (e) => {
-  if (document.getElementById("analysis-editor")) return;
+  if (document.querySelector("dialog[open]")) return;
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
   // 导出窗口开着时不触发画布快捷键
   if (!exportDialog.hidden) return;
@@ -2882,6 +2910,8 @@ window.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && draft && draft.phase === "bend") { commitDraft(); return; }
   if (e.key === "PageUp") { e.preventDefault(); stepFloor(1); return; }
   if (e.key === "PageDown") { e.preventDefault(); stepFloor(-1); return; }
+  if (e.key === "?" && !e.altKey) { e.preventDefault(); start.help(); return; }
+  if (e.key.toLowerCase() === "f" && !e.altKey) { e.preventDefault(); fitFloor(); return; }
   if (e.key === "0" || e.key === "Home") resetView();
   else if (e.key === "+" || e.key === "=") zoomCenter(1.25);
   else if (e.key === "-" || e.key === "_") zoomCenter(0.8);
@@ -2906,6 +2936,16 @@ window.addEventListener("blur", () => { spaceDown = false; canvas.classList.remo
 $("btn-zoom-in").addEventListener("click", () => zoomCenter(1.25));
 $("btn-zoom-out").addEventListener("click", () => zoomCenter(0.8));
 $("btn-reset").addEventListener("click", resetView);
+$("btn-fit").addEventListener("click", fitFloor);
+function fitFloor() {
+  syncFloor();
+  const floor = currentFloor();
+  if (!fitDrawing(cam, { ...floor, name: floorName(currentLevel) }, floor.analysis)) {
+    resetView();
+    toast(t("当前楼层为空，已回到原点。"));
+  }
+  requestRender();
+}
 // 按钮点击后把焦点还给画布，避免空格键再次触发按钮
 for (const b of document.querySelectorAll("button")) b.addEventListener("mouseup", () => (b as HTMLButtonElement).blur());
 
@@ -2940,7 +2980,7 @@ function buildProject(): ProjectFile {
     name: nameInput.value.trim() || t("未命名关卡"),
     exportedAt: new Date().toISOString(),
     grid: { cellSize: CELL_SIZE, subdivision: SUBDIVISION },
-    view: { x: cam.x + width / 2 / cam.zoom, y: cam.y + height / 2 / cam.zoom, zoom: cam.zoom },
+    view: currentView(),
     legend: legendData(),
     currentFloor: currentLevel,
     floors: floorData(),
@@ -2985,13 +3025,19 @@ async function saveFile(filename: string, data: string | Blob, mime: string): Pr
   return true;
 }
 
-async function exportProject() {
+async function downloadProject(): Promise<boolean> {
   // 备注编辑框还开着、里面有字时，先把这条备注存下来，免得导出的文件里没有它
   if (editing && noteText.value.trim()) saveNote();
   const project = buildProject();
   const filename = projectFileName(project.name);
   const data = JSON.stringify(project, null, 2);
-  if (await saveFile(filename, data, "application/json")) toast(t("已导出 {file}（{n} 层）", { file: filename, n: project.floors.length }));
+  if (!await saveFile(filename, data, "application/json")) return false;
+  toast(t("已导出 {file}（{n} 层）", { file: filename, n: project.floors.length }));
+  return true;
+}
+
+async function exportProject() {
+  await downloadProject();
 }
 
 // ---------------- 导出图片 ----------------
@@ -3095,7 +3141,26 @@ $("export-form").addEventListener("submit", async (e) => {
   }
 });
 
-function loadProject(p: ProjectFile) {
+function hasProject() {
+  syncFloor();
+  const name = nameInput.value.trim();
+  return !!(editing || draft || traceTarget || undoStack.length || redoStack.length || customIcons.length ||
+    (name && !["未命名关卡", "Untitled map", "Untitled level"].includes(name)) ||
+    getMetersPerCell() !== DEFAULT_METERS_PER_CELL || floors.length !== 1 || currentLevel !== 1 ||
+    legend.length !== DEFAULT_LEGEND.length || legend.some((e, i) => {
+      const d = DEFAULT_LEGEND[i];
+      return e.key !== d.key || e.color !== d.color || e.name !== d.name || e.role !== d.role || e.height !== undefined;
+    }) || floors.some(f => f.layer.size || f.icons.length || f.vectors.length || f.images.length || f.notes.length ||
+      f.analysis || f.elevation !== undefined || f.wallHeight !== undefined));
+}
+
+async function openProject(p: ProjectFile, fit = false) {
+  if (document.querySelector("dialog[open]") || !exportDialog.hidden) return;
+  if (hasProject() && !await askReplace(nameInput.value.trim() || t("未命名关卡"), p, downloadProject)) return;
+  start.hide();
+  if (editing) closeNoteEditor();
+  if (traceTarget) closeTrace();
+  previewAnalysis = false;
   endStroke();
   cancelDraft();
   clearSelection();
@@ -3124,19 +3189,23 @@ function loadProject(p: ProjectFile) {
   redoStack.length = 0;
   imageStore.prune(usedImageIds());
   afterEdit();
+  if (fit) fitFloor();
   toast(t("已导入「{name}」（{n} 层）", { name: nameInput.value, n: p.floors.length }));
 }
 
-const fileInput = $("file-import") as HTMLInputElement;
-fileInput.addEventListener("change", async () => {
-  const file = fileInput.files?.[0];
-  fileInput.value = "";
-  if (!file) return;
+async function readProject(file: File) {
   try {
-    loadProject(parseProject(await file.text()));
+    // Validate before offering to replace the current document.
+    await openProject(parseProject(await file.text()));
   } catch (err) {
     toast(t("导入失败：{msg}", { msg: (err as Error).message }), true);
   }
+}
+const fileInput = $("file-import") as HTMLInputElement;
+fileInput.addEventListener("change", () => {
+  const file = fileInput.files?.[0];
+  fileInput.value = "";
+  if (file) void readProject(file);
 });
 $("btn-export").addEventListener("click", () => void exportProject());
 $("btn-import").addEventListener("click", () => fileInput.click());
@@ -3144,14 +3213,14 @@ $("btn-import").addEventListener("click", () => fileInput.click());
 window.addEventListener("dragover", (e) => e.preventDefault());
 window.addEventListener("drop", async (e) => {
   e.preventDefault();
-  if (document.getElementById("analysis-editor")) return;
+  if (document.querySelector("dialog[open]")) return;
   const file = e.dataTransfer?.files?.[0];
   if (!file) return;
   if (file.type.startsWith("image/")) { void importImageFile(file, localPoint(e)); return; }
-  try { loadProject(parseProject(await file.text())); } catch (err) { toast(t("导入失败：{msg}", { msg: (err as Error).message }), true); }
+  await readProject(file);
 });
 window.addEventListener("keydown", (e) => {
-  if (document.getElementById("analysis-editor")) return;
+  if (document.querySelector("dialog[open]")) return;
   if (!(e.ctrlKey || e.metaKey)) return;
   if (e.key === "s" || e.key === "S") {
     e.preventDefault();
@@ -3169,18 +3238,19 @@ function makeScene(): Scene {
     cells: layer.toJSON(), vectors, icons, images, notes, legend: legendData(),
   };
 }
-$("btn-analysis").addEventListener("click", () => {
-  if (document.getElementById("analysis-editor")) return;
+$("btn-analysis").addEventListener("click", () => enterAnalysis());
+function enterAnalysis(demo = false) {
+  if (document.querySelector("dialog[open]")) return;
   endStroke(); cancelDraft(); clearSelection();
   if (editing) saveNote();
   const floor = currentFloor(), before = floor.analysis;
-  for (const ic of icons) if (!ic.id) ic.id = uid();
+  if (!demo) for (const ic of icons) if (!ic.id) ic.id = uid();
   const originalIcons = icons;
   let modified = false;
   openAnalysis({
     scene: makeScene(), level: currentLevel, title: nameInput.value.trim() || t("未命名关卡"),
     en: getLang() === "en", images: imageStore, preview: previewAnalysis, exportProject,
-    view: { ...cam.screenToWorld(width / 2, height / 2), zoom: cam.zoom },
+    view: currentView(),
     save(data) {
       modified = true;
       floor.analysis = data;
@@ -3204,15 +3274,15 @@ $("btn-analysis").addEventListener("click", () => {
       requestRender();
       $("btn-analysis").focus();
     },
-  });
-});
+  }, demo);
+}
 
 // ---------------- 中英文切换 ----------------
 const langBtn = $("btn-lang");
 function applyLanguage() {
   const l = getLang();
   // 默认工程名跟着语言换
-  const wasDefault = ["未命名关卡", "Untitled level"].includes(nameInput.value.trim());
+  const wasDefault = ["未命名关卡", "Untitled level", "Untitled map"].includes(nameInput.value.trim());
   setLang(l);
   if (wasDefault) { nameInput.value = t("未命名关卡"); try { localStorage.setItem(NAME_KEY, nameInput.value); } catch { /* 忽略 */ } }
   langBtn.textContent = l === "zh" ? "EN" : "中文";
@@ -3229,9 +3299,11 @@ function applyLanguage() {
 langBtn.addEventListener("click", () => {
   setLang(getLang() === "zh" ? "en" : "zh");
   applyLanguage();
+  start.relabel();
   toast(getLang() === "zh" ? "已切换到中文" : "Switched to English");
 });
 applyLanguage();
+installCompactLayout();
 
 renderFloors();
 setSmooth(smooth);
@@ -3240,5 +3312,12 @@ renderLegend();
 selectEntry(selectedId);
 afterEdit();
 resize();
-resetView();
+restoreView();
+const start = installStart({
+  draw: () => setTool("brush"),
+  reference: () => imageInput.click(),
+  open: () => fileInput.click(),
+  sample: () => void openProject(sampleProject(), true),
+  trySample: () => enterAnalysis(true),
+}, !hasProject());
 requestAnimationFrame(frame);
