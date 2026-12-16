@@ -141,14 +141,23 @@ const immediate = play([], [item], { search: 0 });
 near(immediate.at(0).weight, 82);
 near(immediate.duration, 12 / defaultProfile.heavyRun);
 
-// Hearing can start a pursuit, but a blocking wall precludes both a
+// Hearing can start a pursuit, but an enclosed room precludes both a
 // crossing and an encounter. Sample between knots as well as on them.
 const wall = { kind: "rect", a: p(2, -3), b: p(2.5, 3), fill: true, width: 0.01, color: "#ffffff" };
 const blocked = play(
   [enemy("blocked", 4)],
   [],
   {},
-  { ...scene, vectors: [wall], speed: 1 },
+  {
+    ...scene,
+    vectors: [
+      wall,
+      { ...wall, a: p(2, -3), b: p(6, -2.5) },
+      { ...wall, a: p(2, 2.5), b: p(6, 3) },
+      { ...wall, a: p(5.5, -3), b: p(6, 3) },
+    ],
+    speed: 1,
+  },
   { points: [p(0), p(1.8)] },
 );
 assert.equal(when(blocked, "chase"), 0);
@@ -159,7 +168,12 @@ assert.ok(blocked.at(Infinity).actors[0].x < 3);
 
 // Losing sight and hearing for the configured delay ends the pursuit.
 // The agent does not teleport back to its patrol, or follow unseen turns.
-const escaped = play([enemy("slow", -1, { range: 0, speed: 1 })], [], { chaseSeconds: 0.5 }, { ...scene, radius: 2 });
+const escaped = play(
+  [enemy("slow", -1, { range: 0, speed: 1 })],
+  [],
+  { chaseSeconds: 0.5, searchSeconds: 0 },
+  { ...scene, radius: 2 },
+);
 const escape = when(escaped, "escape");
 assert.ok(escape > 0.5 && escape < 1);
 assert.deepEqual(escaped.at(escape).chasing, []);

@@ -35,6 +35,13 @@ assert.deepEqual(
 );
 assert.deepEqual(custom.loads, { supplies: 0, medical: 6, parts: 100, valuable: 9.5, key: 0 });
 assert.deepEqual(sanitizeAnalysis({ visit: custom }).visit, custom);
+assert.equal(base.searchSeconds, 6);
+assert.equal(base.searchRadius, 4);
+const hunt = normalizeVisit({ searchSeconds: 55, searchRadius: -1 });
+assert.equal(hunt.searchSeconds, 30);
+assert.equal(hunt.searchRadius, 0.5);
+assert.equal(normalizeVisit({ searchSeconds: 0 }).searchSeconds, 0);
+assert.deepEqual(sanitizeAnalysis({ visit: hunt }).visit, hunt);
 const scene = example(false);
 const cfg = scene.data.visit;
 const point = cfg.points[0];

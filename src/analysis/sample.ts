@@ -158,3 +158,43 @@ export function example(en: boolean): Scene {
     ],
   };
 }
+
+// Independent fixture. Both player routes begin with the same contact across
+// the central island. All movement and awareness use the regular simulation.
+export function pursuitExample(en: boolean): Scene {
+  const scene = example(en);
+  const d = sanitizeAnalysis();
+  const pt = (x: number, y: number) => ({ x: x * 32, y: y * 32 });
+  const prefix = [pt(16, 22), pt(32, 22), pt(32, 9)];
+  const east = [pt(38, 9), pt(38, 18)];
+  const route = scene.data.routes[0];
+  d.routes = [
+    {
+      ...route,
+      id: "return",
+      name: en ? "Double back" : "绕行后折返",
+      points: [...prefix, ...east, pt(32, 18), pt(32, 22), pt(8, 22)],
+    },
+    {
+      ...route,
+      id: "leave",
+      name: en ? "East exit" : "绕行后离开",
+      category: "exit",
+      color: "#38c798",
+      points: [...prefix, pt(32, 3), pt(37, 3), pt(37, 6), pt(32, 6), pt(32, 9), ...east, pt(40, 18)],
+    },
+  ];
+  d.profile.run = 5;
+  d.profile.name = en ? "Pursuit demo" : "追击演示";
+  d.actors = [
+    { ...createActor("enemy", pt(16, 8.7), d.profile, en ? "Hall" : "大厅"), id: "hall", rot: 90, hearing: 0.86 },
+  ];
+  for (const rule of Object.values(d.visit.rules)) rule.enemy = 100;
+  d.visit.points = [{ ...pt(37, 3), id: "desk-key", kind: "loot", type: "key" }];
+  return {
+    ...scene,
+    icons: scene.icons.filter((i) => i.kind === "door" || i.kind === "locked"),
+    data: d,
+    ...motion(d),
+  };
+}

@@ -54,7 +54,7 @@ const base = {
   duration: 18,
   outcome: "complete",
   startM: 0,
-  tracks: { spot: [], seen: [], heard: [], chase: [], fight: [], loot: [] },
+  tracks: { spot: [], seen: [], heard: [], chase: [], sweep: [], fight: [], loot: [] },
   at: () => ({ hp: 100, weight: 5, metres: 27 }),
   events: [
     { kind: "heard", id: "a", time: 0 },
@@ -101,10 +101,39 @@ assert.deepEqual(values, {
   load: 5,
   defeated: 0,
   chases: 0,
+  sweeps: 0,
+  sweepSeconds: 0,
+  reacquisitions: 0,
   fights: 0,
   metres: 27,
   fightSeconds: 0,
 });
+// Count each enemy's sweep, but do not double-count time in an overlapping sweep.
+const searched = summarize(
+  {
+    ...base,
+    tracks: {
+      ...base.tracks,
+      sweep: [
+        { from: 1, to: 4.5 },
+        { from: 10, to: 12 },
+      ],
+    },
+    events: [
+      { kind: "lost", id: "a", time: 0 },
+      { kind: "sweep", id: "a", time: 1 },
+      { kind: "sweep", id: "b", time: 1.5 },
+      { kind: "reacquire", id: "a", time: 2 },
+      { kind: "escape", id: "b", time: 4.5 },
+      { kind: "sweep", id: "a", time: 10 },
+      { kind: "escape", id: "a", time: 12 },
+    ],
+  },
+  "mid",
+  3,
+  75,
+);
+assert.deepEqual([searched.sweeps, searched.sweepSeconds, searched.reacquisitions], [3, 5.5, 1]);
 const basics = (rows) => {
   const { median, missed, items, rare } = stats(rows);
   return { median, missed, items, rare };

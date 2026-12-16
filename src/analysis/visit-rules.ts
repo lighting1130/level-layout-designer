@@ -116,6 +116,8 @@ export function normalizeVisit(v?: unknown): VisitConfig {
     pursuit: o.pursuit !== false,
     dynamicLoad: o.dynamicLoad !== false,
     chaseSeconds: num(o.chaseSeconds, 3, 0.1, 30),
+    searchSeconds: num(o.searchSeconds, 6, 0, 30),
+    searchRadius: num(o.searchRadius, 4, 0.5, 20),
     fightSeconds: num(o.fightSeconds, 1.6, 0.1, 30),
     loads: {
       supplies: num(loads.supplies, 8),

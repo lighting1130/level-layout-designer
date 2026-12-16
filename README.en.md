@@ -108,8 +108,8 @@ How long do you have before the first encounter? Can anyone see you while you se
 
 | Stage | First sight | Enemy | Outcome | Peak tension |
 | --- | ---: | --- | --- | ---: |
-| Early | 5.00 s | Scavenger | Finished in 15.17 s | 70 |
-| Mid | 1.40 s | Guard | Finished in 16.77 s | 86 |
+| Early | 5.00 s | Scavenger | Finished in 16.37 s | 86 |
+| Mid | 1.40 s | Guard | Finished in 17.97 s | 89 |
 | Late | 0.00 s | Goldcrest captain | Down at 4.05 s | 100 |
 
 Check **Player view** and press **Play** to reveal enemies as they enter your line of sight. After the run, click **Peak** or drag across **Tension & relief** to review any moment. The chart estimates tension from the events in this run. Scores below 30 count as calm, and scores of 70 or higher count as tense.
@@ -120,7 +120,14 @@ Check **Player view** and press **Play** to reveal enemies as they enter your li
 
 Toggle **Combat**, **Pursuit** and **Auto load** independently. In **Encounters**, choose **Try 70%**. Collecting the first supply brings the load to 78%, dropping run speed from 6 to 3.6 m/s. Turn off **Auto load** to compare travel time and later encounters.
 
-On your own map, open **Analysis → POI runs**.
+**Watch the guard go around the counter.** Open **Analysis → POI runs → Chase demo** and press **Play**. The dashed orange line shows the guard’s planned path. The diamond marks the last known player position. At 6.28 s the guard reaches the far side of the counter and starts checking the purple circle.
+
+- Choose **Double back** and the guard spots the player again at 9.85 s.
+- Choose **East exit** and the guard gives up at 12.28 s. Both routes use the same guard and seed. Trying the demo leaves your project unchanged.
+
+![A guard follows the orange path around a counter after losing sight of the player](docs/images/pursuit-en.png)
+
+On your own map, open **Analysis → POI runs**. Use **Encounters** to adjust minimum pursuit time after losing contact, sweep radius and sweep duration.
 
 1. Select a route. If you select a POI, the clock starts on first entry and stops on first exit.
 2. Use **Edit spawns** to place enemies and loot. Choose a type or leave it random. Enabled map enemies and existing loot also participate by default.
@@ -152,8 +159,8 @@ The browser attempts to save locally. Press `Ctrl+S` to download a backup before
 | --- | --- | --- |
 | A project you can edit | **Save JSON** on the drawing canvas or in Analysis | All floors, legends, reference images, notes and per-floor analysis in one JSON file |
 | Floor plans | **Export image** on the drawing canvas | Current floor PNG, ZIP of individual PNGs or a tall composite |
-| Single run chart | POI runs → Tension & relief → ↓ SVG | Tension curve with pursuit, combat and search intervals |
-| 60 runs across three stages | POI runs → Compare stages → Save CSV | Per-run encounters, pickups, HP, load, peak tension, time spent calm and outcome |
+| Single run chart | POI runs → Tension & relief → ↓ SVG | Tension curve with pursuit, enemy sweeps, combat and looting intervals |
+| 60 runs across three stages | POI runs → Compare stages → Save CSV | Per-run encounters, sweeps, reacquisitions, pickups, HP, load, peak tension, time spent calm and outcome |
 | All curve samples | POI runs → Compare stages → Curves CSV | Stage, seed, elapsed time, tension and main influence for each sample |
 | A report with route statistics | Analysis → Export → PDF report | Image-based PDF of the current floor |
 | Selectable text and vector lines | Analysis → Export → Print · vector PDF | Choose Save as PDF in the print dialog |

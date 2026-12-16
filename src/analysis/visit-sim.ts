@@ -178,7 +178,7 @@ export function simulateVisit(scene: Scene, route: Route, config: VisitConfig, r
   const events: VisitEvent[] = [],
     samples: Sample[] = [];
   const enemies = encounterClock(scene, config, roll, events);
-  const tracks: VisitRun["tracks"] = { spot: [], seen: [], heard: [], loot: [], chase: [], fight: [] };
+  const tracks: VisitRun["tracks"] = { spot: [], seen: [], heard: [], loot: [], chase: [], sweep: [], fight: [] };
   function append(kind: VisitBand, from: number, to: number) {
     const list = tracks[kind],
       last = list[list.length - 1];
@@ -244,7 +244,7 @@ export function simulateVisit(scene: Scene, route: Route, config: VisitConfig, r
     const state = enemies.sample(time, player, direction, hp, radius, finished, (rot) =>
       playerView(scene, player, rot),
     );
-    const { actors, chasing, fighting, rot, drain } = state;
+    const { actors, chasing, sweeping, navigation, fighting, rot, drain } = state;
     const searching = !!search && !drain && hp > 0;
     samples.push({
       time,
@@ -256,6 +256,8 @@ export function simulateVisit(scene: Scene, route: Route, config: VisitConfig, r
       searchId: search?.item.id,
       searchProgress: search ? Math.max(0, Math.min(1, 1 - (search.end - time) / searchSeconds)) : 0,
       chasing,
+      sweeping,
+      navigation,
       fighting,
       hp,
       weight,
@@ -276,6 +278,7 @@ export function simulateVisit(scene: Scene, route: Route, config: VisitConfig, r
     if (state.seen) append("seen", time, until);
     if (state.heard) append("heard", time, until);
     if (chasing.length) append("chase", time, until);
+    if (sweeping.length) append("sweep", time, until);
     if (drain) append("fight", time, until);
     if (searching) append("loot", time, until);
 

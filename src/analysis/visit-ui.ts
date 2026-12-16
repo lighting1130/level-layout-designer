@@ -81,6 +81,9 @@ const eventColors: Record<VisitEvent["kind"], string> = {
   loot: "#ffcf6a",
   pickup: "#91d5ff",
   chase: "#ffb05c",
+  lost: "#b4c6dc",
+  sweep: "#c3a0ff",
+  reacquire: "#ff9e64",
   fight: "#ff7878",
   escape: "#83eada",
   defeat: "#95e99f",
@@ -157,10 +160,13 @@ export class VisitPanel {
       spot: tr("你看见", "You see"),
       seen: tr("被看见", "Seen by"),
       heard: tr("被听见", "Heard by"),
-      loot: tr("搜索", "Search"),
+      loot: tr("搜索物资", "Looting"),
       pickup: tr("拾取", "Picked up"),
       chase: tr("追击", "Pursuit"),
-      escape: tr("脱离", "Lost"),
+      lost: tr("丢失目标", "Lost you"),
+      sweep: tr("敌人搜寻", "Sweep"),
+      reacquire: tr("重新发现", "Found you"),
+      escape: tr("放弃追击", "Gave up"),
       fight: tr("交战", "Combat"),
       defeat: tr("击败", "Defeated"),
       down: tr("倒下", "Down"),
@@ -193,7 +199,8 @@ export class VisitPanel {
       finished = time >= run.duration,
       heavy = f.weight >= scene.data.profile.threshold;
     const combat = f.fighting.length > 0,
-      chased = !blind && f.chasing.length > 0;
+      chased = !blind && f.chasing.length > 0,
+      sweeping = !blind && f.sweeping.length > 0;
     const label = finished
       ? run.outcome === "down"
         ? tr("已倒下", "Down")
@@ -201,13 +208,19 @@ export class VisitPanel {
       : combat
         ? tr("交战中", "Combat")
         : f.searching
-          ? tr("搜索中", "Searching")
+          ? tr("搜索物资", "Looting")
           : chased
             ? tr("被追击", "Chased")
-            : tr("行进中", "Moving");
+            : sweeping
+              ? tr("敌人搜寻", "Sweep")
+              : tr("行进中", "Moving");
     state.textContent = label;
-    state.style.color = f.hp <= 0 || combat ? eventColors.fight : chased ? eventColors.chase : "#a7dace";
-    this.status.textContent = label + (combat && !finished && !blind ? " ×" + f.fighting.length : "");
+    state.style.color =
+      f.hp <= 0 || combat ? eventColors.fight : chased ? eventColors.chase : sweeping ? eventColors.sweep : "#a7dace";
+    this.status.textContent =
+      !finished && !combat && !chased && sweeping
+        ? tr("敌人搜寻", "Sweep")
+        : label + (combat && !finished && !blind ? " ×" + f.fighting.length : "");
     this.status.style.color = state.style.color;
     this.hp.textContent = healthText(f.hp) + " HP";
     this.hp.style.color = f.hp <= 30 ? eventColors.fight : "#83eace";
@@ -223,6 +236,7 @@ export class VisitPanel {
     for (const [color, label] of [
       ["#62efc9", tr("玩家", "Player")],
       [eventColors.chase, tr("追击", "Pursuit")],
+      [eventColors.sweep, tr("敌人搜寻", "Sweep")],
       [eventColors.fight, tr("交战", "Combat")],
       ["#86d8ff", tr("物资", "Loot")],
       ["#ffcf6a", tr("稀有 / 钥匙", "Rare / key")],
@@ -351,6 +365,7 @@ export class VisitPanel {
       seek(0);
       setMode("");
     }).dataset.visit = "blind";
+    if (t.showPursuit) btn(quick, tr("追击示例", "Chase demo"), t.showPursuit).dataset.visit = "pursuit-demo";
     btn(
       quick,
       this.editing ? tr("完成布点", "Done") : tr("布置点位", "Edit spawns"),
@@ -411,10 +426,24 @@ export class VisitPanel {
       ),
     );
     const params = row(rules);
-    input(params, tr("每件搜索 s", "Search s/item"), c.search, 0, 60, (search) => set({ search }), 0.1).dataset.visit =
-      "search";
-    input(params, tr("搜索半径 m", "Reach m"), c.radius, 0.1, 100, (radius) => set({ radius }), 0.1).dataset.visit =
-      "radius";
+    input(
+      params,
+      tr("每件物资耗时 s", "Loot s/item"),
+      c.search,
+      0,
+      60,
+      (search) => set({ search }),
+      0.1,
+    ).dataset.visit = "search";
+    input(
+      params,
+      tr("拾取半径 m", "Loot reach m"),
+      c.radius,
+      0.1,
+      100,
+      (radius) => set({ radius }),
+      0.1,
+    ).dataset.visit = "radius";
     const gait = row(rules);
     select(
       gait,
@@ -507,19 +536,42 @@ export class VisitPanel {
     ).dataset.visit = "fightSeconds";
     input(
       pair,
-      tr("失去目标后追击 s", "Pursuit memory s"),
+      tr("丢失后最短追击 s", "Min pursuit s"),
       c.chaseSeconds,
       0.1,
       30,
       (n) => commit((o) => (o.visit.chaseSeconds = n)),
       0.1,
     ).dataset.visit = "chaseSeconds";
+    const sweep = row(settings);
+    input(
+      sweep,
+      tr("敌人搜寻半径 m", "Enemy sweep m"),
+      c.searchRadius,
+      0.5,
+      20,
+      (n) => commit((o) => (o.visit.searchRadius = n)),
+      0.1,
+    ).dataset.visit = "searchRadius";
+    input(
+      sweep,
+      tr("敌人搜寻时长 s", "Enemy sweep s"),
+      c.searchSeconds,
+      0,
+      30,
+      (n) => commit((o) => (o.visit.searchSeconds = n)),
+      0.1,
+    ).dataset.visit = "searchSeconds";
     help(
       settings,
       tr(
-        "敌人发现动静后会追向最后感知的位置。交战时暂停移动和搜索，生命归零就结束本局。",
-        "Enemies pursue the last known position. Combat pauses movement and searching. At 0 HP the run ends.",
+        "敌人会绕过墙体和掩体。看不见也听不见你后，敌人先追到最后感知的位置，再在附近搜寻。搜寻时长设为 0 可关闭搜寻。",
+        "Enemies navigate around walls and cover. After losing sight and sound, they move to the last known position and search nearby. Set the sweep time to 0 to skip the search.",
       ),
+    );
+    help(
+      settings,
+      tr("交战时暂停移动和搜索物资，生命归零就结束本局。", "Combat pauses movement and looting. At 0 HP the run ends."),
     );
     const starting = row(settings);
     input(starting, tr("起始负重 %", "Start load %"), weight, 0, 500, (n) =>
@@ -550,8 +602,18 @@ export class VisitPanel {
     const defaults = normalizeVisit();
     btn(settings, tr("恢复遭遇与拾取默认值", "Reset encounter defaults"), () =>
       commit((o) => {
-        const { combat, pursuit, dynamicLoad, loads, chaseSeconds, fightSeconds } = defaults;
-        Object.assign(o.visit, { combat, pursuit, dynamicLoad, loads, chaseSeconds, fightSeconds });
+        const { combat, pursuit, dynamicLoad, loads, chaseSeconds, searchRadius, searchSeconds, fightSeconds } =
+          defaults;
+        Object.assign(o.visit, {
+          combat,
+          pursuit,
+          dynamicLoad,
+          loads,
+          chaseSeconds,
+          searchRadius,
+          searchSeconds,
+          fightSeconds,
+        });
       }),
     );
   }
@@ -671,12 +733,13 @@ export class VisitPanel {
       spot: tr("看见敌人", "In view"),
       seen: tr("被看见", "Seen"),
       heard: tr("被听见", "Heard"),
-      loot: tr("搜索中", "Search"),
+      loot: tr("搜索物资", "Looting"),
+      sweep: tr("敌人搜寻", "Sweep"),
       fight: tr("交战中", "Combat"),
       chase: tr("被追击", "Chased"),
     };
     const percent = (v: number) => (v / run.duration) * 100 + "%";
-    for (const kind of ["spot", "seen", "heard", "chase", "fight", "loot"] as const) {
+    for (const kind of ["spot", "seen", "heard", "chase", "sweep", "fight", "loot"] as const) {
       const line = el(timeline, "div", "", "vr-track");
       const spans = run.tracks[kind];
       const total = spans.reduce((sum, s) => sum + s.to - s.from, 0);
@@ -878,8 +941,8 @@ function saveSamples(rows: VisitSample[], en: boolean, names: Record<Stage, stri
     return;
   }
   const title = en
-    ? "Stage,Seed,First sight (s),Enemy,Heard (s),Seen (s),Loot,Rare,Duration (s),Distance (m),Outcome,Chases,Fights,Combat (s),Defeated,End HP,End load %,Peak,Peak (s),Mean tension,Calm (s)"
-    : "阶段,种子,首次目击秒,首次目击类型,被听见秒,被看见秒,拾取件数,其中稀有,总秒数,已走米数,结果,追击次数,交战次数,交战秒数,击败数量,剩余生命,最终负重百分比,紧张峰值,峰值秒,平均紧张度,放松秒数";
+    ? "Stage,Seed,First sight (s),Enemy,Heard (s),Seen (s),Loot,Rare,Duration (s),Distance (m),Outcome,Chases,Fights,Combat (s),Defeated,End HP,End load %,Peak,Peak (s),Mean tension,Calm (s),Enemy sweeps,Enemy sweep (s),Reacquisitions"
+    : "阶段,种子,首次目击秒,首次目击类型,被听见秒,被看见秒,拾取件数,其中稀有,总秒数,已走米数,结果,追击次数,交战次数,交战秒数,击败数量,剩余生命,最终负重百分比,紧张峰值,峰值秒,平均紧张度,放松秒数,敌人搜寻次数,敌人搜寻秒数,重新发现次数";
   const data = rows.map((r) =>
     [
       names[r.stage],
@@ -903,6 +966,9 @@ function saveSamples(rows: VisitSample[], en: boolean, names: Record<Stage, stri
       r.curve.peakTime.toFixed(2),
       r.curve.average.toFixed(2),
       r.curve.calmSeconds.toFixed(2),
+      r.sweeps,
+      r.sweepSeconds.toFixed(2),
+      r.reacquisitions,
     ].join(","),
   );
   downloadCSV("poi-runs-" + rows[0].seed, [title, ...data]);

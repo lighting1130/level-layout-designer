@@ -116,9 +116,10 @@
 .vr-panel .an-row .an-check {
   flex: 1;
 }
+.vr-panel button[data-visit="pursuit-demo"],
 .vr-panel button[data-visit="edit"] {
   flex: 0 0 auto;
-  padding: 4px 13px;
+  padding: 4px 8px;
 }
 .vr-panel .an-fold summary {
   font-size: 12px;

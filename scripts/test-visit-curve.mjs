@@ -9,7 +9,7 @@ const mod = await build({
   format: "esm",
   write: false,
 });
-const { visitCurve } = await import(
+const { visitCurve, curveReasons } = await import(
   "data:text/javascript;base64," + Buffer.from(mod.outputFiles[0].contents).toString("base64")
 );
 
@@ -28,7 +28,7 @@ function curve({
     {
       duration,
       events,
-      tracks: { spot: [], seen: [], heard: [], loot: [], fight: [], chase: [], ...tracks },
+      tracks: { spot: [], seen: [], heard: [], loot: [], fight: [], chase: [], sweep: [], ...tracks },
       outcome,
       at(time) {
         assert.equal(time, 0);
@@ -76,6 +76,40 @@ assert.equal(during.peakTime, 4);
 assert.ok(at(during, 4.5).score > at(during, 6).score);
 assert.ok(at(during, 10).score < 30);
 assert.ok(at(during, 10).score > quiet.peak);
+
+// A search near the last contact point remains more tense than a quiet room.
+const sweep = curve({
+  tracks: {
+    chase: [
+      { from: 0, to: 1 },
+      { from: 4, to: 5 },
+    ],
+    sweep: [
+      { from: 1, to: 4 },
+      { from: 5, to: 7 },
+    ],
+  },
+  events: [
+    { kind: "lost", time: 0.5 },
+    { kind: "sweep", time: 1 },
+    { kind: "reacquire", time: 4 },
+    { kind: "sweep", time: 5 },
+    { kind: "escape", time: 7 },
+  ],
+});
+assert.equal(at(sweep, 1).reason, "sweep");
+assert.equal(at(sweep, 4).reason, "chase");
+assert.equal(at(sweep, 7).reason, "escape");
+assert.ok(at(sweep, 3).score < at(sweep, 1).score && at(sweep, 3).score > 30);
+assert.ok(at(sweep, 5).score > at(sweep, 4).score);
+assert.ok(at(sweep, 10).score < 30);
+assert.equal(curve({ tracks: { sweep: span(0, 10) } }).calmSeconds, 0);
+assert.equal(at(curve({ tracks: { sweep: span(0, 8), fight: span(1, 5) } }), 2).reason, "fight");
+for (const en of [true, false]) {
+  const labels = curveReasons(en);
+  assert.notEqual(labels.sweep, labels.loot);
+  assert.notEqual(labels.escape, labels.lost);
+}
 
 // Apply search pressure before the actual pickup. A threshold crossing affects
 // only subsequent samples, even when the source events are the same otherwise.
