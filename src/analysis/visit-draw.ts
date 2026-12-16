@@ -19,6 +19,7 @@ const mint = "#62efc9",
   sweep = "#c3a0ff",
   fight = "#ff7878";
 export const supportColor = "#ff93d4";
+export const outdoorColor = "#ffd098";
 const tau = Math.PI * 2;
 const glyphs = {
   scavenger: "M-4 0L0 -4L4 0L0 4Z",
@@ -106,13 +107,13 @@ function callLine(ctx: Context, from: Pt, to: Pt, radius: number, showRadius: bo
 }
 
 // Keep the text in CSS pixels. Reserve the markers before placing any label.
-function labels(ctx: Context, tags: Tag[], reserved: Rect[], width: number, height: number) {
+function labels(ctx: Context, tags: Tag[], reserved: Rect[], width: number, height: number, minLabels = 8) {
   ctx.font = '600 11px system-ui, "Microsoft YaHei", sans-serif';
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   let count = 0;
   for (const t of tags.sort((a, b) => b.priority - a.priority)) {
-    if (count >= Math.min(90, Math.max(8, (width * height) / 10000))) break;
+    if (count >= Math.min(90, Math.max(minLabels, (width * height) / 10000))) break;
     const w = Math.ceil(ctx.measureText(t.text).width) + 12,
       h = 19;
     const dx = 15 + w / 2,
@@ -161,6 +162,7 @@ export function drawVisit(
   height: number,
   blind = false,
   numbers: ReadonlyMap<string, number> = new Map(),
+  atlas = false,
 ) {
   const quota = config.selection === "quota";
   const numbered = (config.support || quota) && !blind;
@@ -317,16 +319,22 @@ export function drawVisit(
             : en
               ? "Random loot"
               : "随机物资";
-      const color = enemy ? (type === "random" ? "#ff9c8a" : enemyColor(type as EnemyKind)) : blue;
+      const outside = atlas && point.actor?.group === "outside";
+      const color = outside ? outdoorColor : enemy ? (type === "random" ? "#ff9c8a" : enemyColor(type as EnemyKind)) : blue;
       const p = screen(point);
       if (added.has(point.id) && visible(p) && point.id !== focus) {
         ctx.setLineDash([2, 4]);
         ring(ctx, p, 13, color);
         ctx.setLineDash([]);
       }
-      const label = !quota ? title
-        : enemy ? "#" + (++enemySlot) + " " + (point.actor?.name || title)
-          : "M" + (++lootSlot) + " " + title;
+      let label = title;
+      if (quota && enemy) {
+        const zone = !atlas ? "" : outside ? (en ? "Out · " : "楼外 · ") : en ? "In · " : "楼内 · ";
+        label = "#" + (++enemySlot);
+        if (!atlas || width >= 570) label += " " + zone + (point.actor?.name || title);
+      } else if (quota) {
+        label = "M" + (++lootSlot) + (atlas ? "" : " " + title);
+      }
       mark(p, point.id, enemy, type === "random" ? point.kind : type, color, label);
     }
   } else if (run && state && player) {
@@ -519,6 +527,7 @@ export function drawVisit(
     ctx.restore();
     tag(player, (down ? (en ? "Down · " : "倒下 · ") : "") + time.toFixed(2) + "s", playerColor, down ? 12 : 9, 12);
   }
-  labels(ctx, tags, reserved, width, height);
+  // Keep all six patrol and eight loot IDs legible on small atlas screens.
+  labels(ctx, tags, reserved, width, height, atlas && editing ? 16 : 8);
   ctx.restore();
 }

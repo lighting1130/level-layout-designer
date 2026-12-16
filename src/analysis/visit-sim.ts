@@ -305,5 +305,13 @@ export function simulateVisit(scene: Scene, route: Route, config: VisitConfig, r
     time = until;
   }
   const at = (t: number) => replay(samples, Math.max(0, Math.min(t, time)), searchSeconds);
-  return { route, roll, startM, endM, duration: time, events, tracks, outcome: hp > 0 ? "complete" : "down", step, at };
+  const actorTrace = (id: string) => {
+    const knots: (Pt & { time: number })[] = [];
+    for (const frame of samples) {
+      const actor = frame.actors.find((a) => a.id === id);
+      if (actor) knots.push({ x: actor.x, y: actor.y, time: frame.time });
+    }
+    return knots;
+  };
+  return { route, roll, startM, endM, duration: time, events, tracks, outcome: hp > 0 ? "complete" : "down", step, at, actorTrace };
 }

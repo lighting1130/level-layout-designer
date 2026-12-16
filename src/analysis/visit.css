@@ -153,8 +153,29 @@
 .vr-atlas .an-row {
   margin-top: 7px;
 }
-.an-editor .vr-atlas [data-visit="atlas-single"] {
-  flex: 0 0 34%;
+.an-editor .vr-atlas button {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 12px;
+}
+.an-editor .vr-atlas .vr-atlas-run {
+  color: #ffb0df;
+  border-color: #75536b;
+  background: #332735;
+}
+.an-editor .vr-atlas .vr-atlas-run:hover {
+  background: #50384a;
+}
+.vr-atlas-report {
+  font-size: 12px;
+  color: #f1d4e6;
+  background: #302634;
+  border-left: 3px solid #ff93d4;
+  padding: 8px 10px;
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  line-height: 1.6;
 }
 .vr-panel button[data-visit="edit"] {
   flex: 0 0 auto;
