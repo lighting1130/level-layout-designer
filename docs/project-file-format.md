@@ -88,7 +88,7 @@
 
 #### 进场模拟
 
-每层的 `floors[].analysis.visit` 保存模拟设置。旧工程缺少此字段时，默认使用中期、种子 42。试用示例另设种子 55。
+每层的 `floors[].analysis.visit` 保存模拟设置。旧工程缺少此字段时，默认使用中期、按概率抽取，关闭敌人联动。
 
 | 字段 | 取值 |
 | --- | --- |
@@ -96,17 +96,26 @@
 | `stage` | `early`、`mid`、`late`，分别为前、中、后期 |
 | `route` / `area` | 玩家动线 ID 和 POI 区域 ID。空字符串表示未指定动线或按全程计时。导入时清除无效引用，巡逻线不能用作玩家动线 |
 | `existing` | 默认 `true`，纳入地图中启用的敌人和标为物资的图标 |
+| `selection` | `chance` 按当前阶段的概率抽取（默认），`quota` 按指定数量抽取 |
+| `enemyCount` / `lootCount` | 定数量模式下每局要抽取的敌人数和物资数。分别默认为 1、4，范围均为 0–500，四舍五入取整，三阶段共用 |
 | `radius` / `search` | 搜索半径 0.1–100 米，默认 2 米。每件搜索耗时 0–60 秒，默认 1.5 秒 |
 | `combat` / `pursuit` / `dynamicLoad` | 分别控制交战、追击和拾取后动态负重。三个布尔值独立保存，缺省均为 `true` |
+| `support` | 是否开启敌人联动，默认 `false`。只有 `combat` 和 `pursuit` 同时为 `true` 时才会触发求援 |
+| `supportRadius` | 求援者到同伴的直线距离上限，默认 22 米，范围 0–100 米 |
+| `supportDelay` | 从收到求援到开始支援的延迟，默认 0.8 秒，范围 0–10 秒 |
 | `fightSeconds` / `chaseSeconds` | 基础交战时长默认 1.6 秒，丢失目标后的最短追击时长默认 3 秒。两项均为 0.1–30 秒 |
-| `searchRadius` | 以最后感知位置为圆心的敌人搜寻半径，默认 4 米，范围 0.5–20 米 |
-| `searchSeconds` | 每次敌人搜寻的时长，默认 6 秒，范围 0–30 秒。设为 0 时，丢失目标后追满 `chaseSeconds` 就放弃 |
+| `searchRadius` | 以最后感知位置或求援时玩家所在位置为圆心的敌人搜寻半径，默认 4 米，范围 0.5–20 米 |
+| `searchSeconds` | 每次敌人搜寻的时长，默认 6 秒，范围 0–30 秒。设为 0 时，丢失目标后追满 `chaseSeconds` 就放弃，援军到达求援地点后也不再搜寻 |
 | `loads` | 每件物资增加的负重，单位为百分点，各项范围 0–100。默认值为补给 `supplies` 8、医疗 `medical` 6、零件 `parts` 12、贵重品 `valuable` 10、钥匙 `key` 1 |
 | `rules` | 按 `early`、`mid`、`late` 分别保存 `enemy`、`elite`、`loot`、`rare`。依次为敌人出现率、随机敌人中队长占比、物资出现率、稀有率，均为 0–100 的百分数 |
 | `points` | 额外布置的候选点数组，默认空。每项含稳定的 `id`、世界坐标 `x` 和 `y`、类别 `kind` 与类型 `type` |
 
 `kind` 为 `enemy` 时，`type` 可选 `scavenger`、`scout`、`guard`、`elite`。为 `loot` 时可选 `supplies`、`medical`、`parts`、`valuable`、`key`。两类都可填 `random`。导入时跳过 ID 重复、坐标无效或类别未知的点，未知类型按 `random` 处理。
 
+两种抽取方式都遵守原有敌人刷新组上限。`chance` 下钥匙必出。`quota` 下对敌人与物资分别按种子排序、不放回抽取，钥匙占用物资名额，候选不足时取可用数量。`quota` 忽略 `rules` 中的 `enemy` 与 `loot` 出现率，随机类型和稀有率仍使用该阶段的 `elite` 与 `rare`。
+
+航站楼图册原案使用 `selection: "quota"`、`enemyCount: 1` 和 `lootCount: 4`。三个巡查点来自地图角色，八处普通物资来自 `points`，服务台 Q 触发的任务黄箱独立于这八个点。双人联动试跑将敌人数改为 2，并开启交战、追击和联动。两种方案使用同一套工程字段。
+
 起始负重沿用同层的 `analysis.weight`，高负重阈值沿用 `analysis.profile.threshold`。每次拾取完成后才累加负重，最高 500%。本局结束时的负重不会覆盖起始值。旧工程缺少新增设置时会补上默认值。若需对照原有的动线与搜索计时，可同时关闭交战、追击和动态负重。
 
-每局的物资、敌人、时间线和紧张与放松曲线按设置重算。回放进度、局内生命值和批量统计不写入工程。单局曲线可保存为 SVG，批量汇总和曲线采样点可分别导出 CSV。默认概率和统计口径见[进场模拟说明](analysis.md#进场模拟poi-runs)，字段定义见 [visit-types.ts](../src/analysis/visit-types.ts)。
+每局的物资、敌人、时间线和紧张与放松曲线按设置重算。回放进度、局内生命值、求援记录、支援路线和批量统计不写入工程。单局曲线可保存为 SVG，批量汇总和曲线采样点可分别导出 CSV。默认概率和统计口径见[进场模拟说明](analysis.md#进场模拟poi-runs)，字段定义见 [visit-types.ts](../src/analysis/visit-types.ts)。

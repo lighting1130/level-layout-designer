@@ -104,6 +104,11 @@ assert.deepEqual(values, {
   sweeps: 0,
   sweepSeconds: 0,
   reacquisitions: 0,
+  alerts: 0,
+  supports: 0,
+  supportFights: 0,
+  supportSeconds: 0,
+  maxFighting: 0,
   fights: 0,
   metres: 27,
   fightSeconds: 0,
@@ -134,6 +139,48 @@ const searched = summarize(
   75,
 );
 assert.deepEqual([searched.sweeps, searched.sweepSeconds, searched.reacquisitions], [3, 5.5, 1]);
+// Only two of three alerts lead to movement. One responder joins combat.
+// The other disengages, then fights independently after the first pair leave.
+const assistance = summarize(
+  {
+    ...base,
+    tracks: {
+      ...base.tracks,
+      support: [{ from: 1, to: 3 }],
+      fight: [{ from: 0, to: 4 }, { from: 8, to: 9 }],
+    },
+    events: [
+      { kind: "fight", id: "a", time: 0 },
+      { kind: "alert", id: "b", time: 0, sourceId: "a" },
+      { kind: "alert", id: "c", time: 0, sourceId: "a" },
+      { kind: "alert", id: "d", time: 0, sourceId: "a" },
+      { kind: "support", id: "b", time: 1, sourceId: "a" },
+      { kind: "support", id: "c", time: 1, sourceId: "a" },
+      { kind: "fight", id: "b", time: 2, sourceId: "a" },
+      { kind: "defeat", id: "a", time: 3 },
+      { kind: "escape", id: "c", time: 3 },
+      { kind: "defeat", id: "b", time: 4 },
+      { kind: "fight", id: "c", time: 8 },
+      { kind: "defeat", id: "c", time: 9 },
+    ],
+    at: (t) => ({
+      ...base.at(t),
+      fighting: [t < 3 && "a", t >= 2 && t < 4 && "b", t >= 8 && t < 9 && "c"].filter(Boolean),
+    }),
+  },
+  "mid",
+  4,
+  75,
+);
+assert.equal(assistance.alerts, 3);
+assert.equal(assistance.supports, 2);
+assert.equal(assistance.supportFights, 1);
+assert.equal(assistance.supportSeconds, 2);
+assert.equal(assistance.maxFighting, 2);
+assert.equal(assistance.fights, 3);
+assert.equal(assistance.fightSeconds, 5);
+assert.equal(stats([miss, assistance]).supports, 1);
+assert.equal(stats([miss, assistance]).supportFights, 0.5);
 const basics = (rows) => {
   const { median, missed, items, rare } = stats(rows);
   return { median, missed, items, rare };
@@ -205,6 +252,8 @@ assert.deepEqual(byStage("late"), baseline);
 // seed and stage must agree with the individual visit, including search time.
 const demo = compare(south, config);
 assert.deepEqual(compare(south, config, true), demo);
+assert.ok(demo.every((r) => !r.alerts && !r.supports && !r.supportFights && !r.supportSeconds));
+assert.ok(demo.every((r) => (r.fights ? r.maxFighting >= 1 && r.maxFighting <= r.fights : r.maxFighting === 0)));
 for (const row of demo) {
   const c = { ...config, stage: row.stage, seed: row.seed };
   const run = simulateVisit(scene, south, c, rollVisit(scene, c, false));

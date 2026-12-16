@@ -107,6 +107,9 @@ export function normalizeVisit(v?: unknown): VisitConfig {
   return {
     seed: Math.round(num(o.seed, 42, 1, 2147483647)),
     stage: o.stage === "early" || o.stage === "late" ? o.stage : "mid",
+    selection: o.selection === "quota" ? "quota" : "chance",
+    enemyCount: Math.round(num(o.enemyCount, 1, 0, 500)),
+    lootCount: Math.round(num(o.lootCount, 4, 0, 500)),
     route: idOf(o.route),
     area: idOf(o.area),
     existing: o.existing !== false,
@@ -114,6 +117,9 @@ export function normalizeVisit(v?: unknown): VisitConfig {
     radius: num(o.radius, 2, 0.1, 100),
     combat: o.combat !== false,
     pursuit: o.pursuit !== false,
+    support: o.support === true,
+    supportRadius: num(o.supportRadius, 22, 0, 100),
+    supportDelay: num(o.supportDelay, 0.8, 0, 10),
     dynamicLoad: o.dynamicLoad !== false,
     chaseSeconds: num(o.chaseSeconds, 3, 0.1, 30),
     searchSeconds: num(o.searchSeconds, 6, 0, 30),
@@ -234,34 +240,56 @@ export function visitCandidates(scene: Scene, config: VisitConfig): Candidate[] 
   return slots;
 }
 
+function selectSlots(scene: Scene, config: VisitConfig) {
+  const slots = visitCandidates(scene, config);
+  const quota = config.selection === "quota";
+  const { seed, stage, rules } = config;
+  // In chance mode only existing actors compete for limited group slots.
+  // In quota mode the two pools have independent budgets and ranks. Raising
+  // a budget extends the same draw without reshuffling the first choices.
+  const pool = quota
+    ? slots
+    : slots.filter((p) => p.actor && draw(seed, "spawn:actor:" + p.id) * 100 < rules[stage].enemy);
+  const ranked = pool
+    .map((p) => ({ p, rank: draw(seed, (quota ? "quota:" + p.kind + ":" : "rank:") + p.id) }))
+    .sort((a, b) => {
+      if (!quota || a.rank !== b.rank) return a.rank - b.rank;
+      return a.p.id < b.p.id ? -1 : a.p.id > b.p.id ? 1 : 0;
+    });
+  const remaining = { enemy: config.enemyCount ?? 1, loot: config.lootCount ?? 4 };
+  const counts = new Map<string, number>();
+  const chosen = new Set<Candidate>();
+  for (const { p } of ranked) {
+    if (quota && remaining[p.kind] === 0) continue;
+    const group = p.actor?.group;
+    if (group) {
+      const used = counts.get(group) ?? 0;
+      if (used >= (scene.data.groups[group] ?? 1)) continue;
+      counts.set(group, used + 1);
+    }
+    chosen.add(p);
+    if (quota) remaining[p.kind]--;
+  }
+  // Keep the map's candidate order for numbered quota replays. Existing
+  // chance projects retain their actor rank order and per-point rolls.
+  return quota ? slots.filter((p) => chosen.has(p)) : [...chosen, ...slots.filter((p) => !p.actor)];
+}
+
 export function rollVisit(scene: Scene, config: VisitConfig, en: boolean): VisitRoll {
   const { seed, stage, rules } = config,
     rule = rules[stage];
   const roll: VisitRoll = { enemies: [], items: [] };
   const chance = (key: string, pct: number) => draw(seed, key) * 100 < pct;
-  const slots = visitCandidates(scene, config);
-  // Only enabled actors participate. Rank before taking the group quota;
-  // an inactive sibling can never be reactivated by a visit.
-  const counts = new Map<string, number>();
-  const actors = slots
-    .filter((p) => p.actor && chance("spawn:actor:" + p.id, rule.enemy))
-    .map((p) => ({ actor: p.actor!, kind: p.type as EnemyKind, rank: draw(seed, "rank:" + p.id) }))
-    .sort((a, b) => a.rank - b.rank);
-  for (const { actor, kind } of actors) {
-    if (actor.group) {
-      const used = counts.get(actor.group) ?? 0;
-      if (used >= (scene.data.groups[actor.group] ?? 1)) continue;
-      counts.set(actor.group, used + 1);
+  const quota = config.selection === "quota";
+  for (const p of selectSlots(scene, config)) {
+    if (p.actor) {
+      roll.enemies.push({ actor: { ...p.actor }, kind: p.type as EnemyKind });
+      continue;
     }
-    roll.enemies.push({ actor: { ...actor }, kind });
-  }
-
-  for (const p of slots) {
-    if (p.actor) continue;
     const { id, x, y } = p;
     const key = (p.mapRare === undefined ? "point:" : "map:") + id;
     if (p.kind === "enemy") {
-      if (!chance("spawn:" + key, rule.enemy)) continue;
+      if (!quota && !chance("spawn:" + key, rule.enemy)) continue;
       const pool = draw(seed, "class:" + key);
       const kind =
         p.type !== "random"
@@ -276,7 +304,7 @@ export function rollVisit(scene: Scene, config: VisitConfig, en: boolean): Visit
       const actor = makeEnemy(scene, p, id, kind, draw(seed, "angle:" + key) * 360, en);
       roll.enemies.push({ actor, kind });
     } else {
-      if (p.type !== "key" && !chance("drop:" + key, rule.loot)) continue;
+      if (!quota && p.type !== "key" && !chance("drop:" + key, rule.loot)) continue;
       const rare = p.mapRare ?? (p.type === "valuable" || (p.type !== "key" && chance("rare:" + key, rule.rare)));
       const ordinary: LootKind[] = ["supplies", "medical", "parts"];
       const kind =

@@ -25,6 +25,12 @@ export interface VisitConfig {
   radius: number;
   combat: boolean;
   pursuit: boolean;
+  selection: "chance" | "quota";
+  enemyCount: number;
+  lootCount: number;
+  support: boolean;
+  supportRadius: number;
+  supportDelay: number;
   dynamicLoad: boolean;
   chaseSeconds: number;
   searchSeconds: number;
@@ -46,9 +52,12 @@ export interface VisitRoll {
   enemies: VisitEnemy[];
   items: VisitLoot[];
 }
-export type VisitBand = "spot" | "seen" | "heard" | "loot" | "chase" | "sweep" | "fight";
+export type VisitBand = "spot" | "seen" | "heard" | "loot" | "chase" | "sweep" | "fight" | "support";
 export interface VisitEvent {
-  kind: VisitBand | "pickup" | "lost" | "reacquire" | "escape" | "defeat" | "down";
+  kind: VisitBand | "alert" | "pickup" | "lost" | "reacquire" | "escape" | "defeat" | "down";
+  /** Ally whose encounter triggered this alert, response or subsequent fight. */
+  sourceId?: string;
+  origin?: Pt;
   weight?: number;
   delta?: number;
   hp?: number;
@@ -63,6 +72,7 @@ export interface VisitNavigation {
   path: Pt[];
   phase: "chase" | "search";
   lost: boolean;
+  supportFrom?: string;
 }
 export interface VisitFrame {
   player: Pt;
@@ -73,6 +83,7 @@ export interface VisitFrame {
   searchId?: string;
   searchProgress: number;
   chasing: string[];
+  supporting: string[];
   sweeping: string[];
   navigation: VisitNavigation[];
   fighting: string[];

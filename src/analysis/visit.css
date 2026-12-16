@@ -76,6 +76,30 @@
 .vr-switches {
   padding: 0 2px;
 }
+.vr-switches .an-check:has([data-visit="support"]:checked) {
+  color: #ffb0df;
+}
+.an-editor .vr-support-demo [data-visit="support-demo"] {
+  color: #ffb0df;
+  border-color: #725269;
+  background: #342737;
+  flex: none;
+  min-height: 27px;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+.vr-support {
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+  margin: 8px 0;
+  padding: 8px 0 2px;
+  border-top: 1px solid #39575d;
+  color: #c4d7df;
+}
+.vr-support b {
+  color: #ffaddd;
+}
 .vr-switches .an-check {
   font-size: 12px;
   gap: 5px;
@@ -116,7 +140,22 @@
 .vr-panel .an-row .an-check {
   flex: 1;
 }
-.vr-panel button[data-visit="pursuit-demo"],
+.vr-panel .an-row button[data-visit="atlas-demo"] {
+  color: var(--an-mint);
+  border-color: #496862;
+}
+.vr-atlas {
+  padding: 8px 10px;
+  border: 1px solid #3c625f;
+  background: #183337;
+  border-radius: 7px;
+}
+.vr-atlas .an-row {
+  margin-top: 7px;
+}
+.an-editor .vr-atlas [data-visit="atlas-single"] {
+  flex: 0 0 34%;
+}
 .vr-panel button[data-visit="edit"] {
   flex: 0 0 auto;
   padding: 4px 8px;

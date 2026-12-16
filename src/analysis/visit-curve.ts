@@ -14,14 +14,15 @@ export interface VisitCurve {
   average: number;
 }
 
-const bands: VisitBand[] = ["fight", "chase", "sweep", "spot", "seen", "heard", "loot"];
+const bands: VisitBand[] = ["fight", "chase", "sweep", "support", "spot", "seen", "heard", "loot"];
 const calm = 30,
   tense = 70;
 
 // Design estimate, independent of replay speed. Sweep actual state changes
 // and interpolate damage between fight boundaries, without replaying actors.
 export function visitCurve(run: VisitRun, threshold: number): VisitCurve {
-  const { duration, events, tracks } = run;
+  const { duration, events } = run;
+  const tracks = { ...run.tracks, support: run.tracks.support ?? [] };
   const times = new Set<number>([0, duration]);
   const steps = Math.min(1500, Math.ceil(duration * 10));
   for (let i = 1; i < steps; i++) times.add((i / steps) * duration);
@@ -48,7 +49,9 @@ export function visitCurve(run: VisitRun, threshold: number): VisitCurve {
     hp = initial.hp,
     healthIndex = 0,
     eventIndex = 0;
-  const cursors: Record<VisitBand, number> = { fight: 0, chase: 0, sweep: 0, spot: 0, seen: 0, heard: 0, loot: 0 };
+  const cursors: Record<VisitBand, number> = {
+    fight: 0, chase: 0, sweep: 0, support: 0, spot: 0, seen: 0, heard: 0, loot: 0,
+  };
   const active = (band: VisitBand, time: number) => {
     const spans = tracks[band];
     let index = cursors[band];
@@ -72,6 +75,7 @@ export function visitCurve(run: VisitRun, threshold: number): VisitCurve {
     const fight = active("fight", time),
       chase = active("chase", time),
       sweep = active("sweep", time),
+      support = active("support", time),
       seen = active("seen", time),
       spot = active("spot", time),
       heard = active("heard", time),
@@ -85,16 +89,19 @@ export function visitCurve(run: VisitRun, threshold: number): VisitCurve {
 
     // Overlapping senses influence one baseline, rather than multiplying
     // pressure by the number of observers. A quiet search can still offer relief.
-    const danger = fight
+    const baseline = fight
       ? 84
       : chase
         ? 60 + Number(seen) * 10
         : Math.max(sweep ? 42 : 0, 8 + Number(spot) * 20 + Number(seen) * 28 + Number(heard) * 9);
+    // Responders share a pressure band while travelling and checking the
+    // reported location. Waiting for a response adds no pressure.
+    const danger = support ? (fight || chase ? baseline + 6 : Math.max(baseline, 50)) : baseline;
     const heavy = weight >= threshold;
     const burden = 4 * Math.min(1, weight / Math.max(1, threshold)) + (heavy ? 7 : 0);
     const injury = (100 - currentHp) * 0.16;
     const recent = release && time - release.time < 1 ? release.kind : undefined;
-    const relief = recent && !fight && !chase && !sweep && !seen && !spot ? 5 : 0;
+    const relief = recent && !fight && !chase && !support && !sweep && !seen && !spot ? 5 : 0;
     const target = Math.min(100, danger + burden + injury + (loot ? 8 : 0) - relief);
     const down = run.outcome === "down" && time === duration;
     const prev = points[points.length - 1];
@@ -111,6 +118,7 @@ export function visitCurve(run: VisitRun, threshold: number): VisitCurve {
     if (down) reason = "down";
     else if (fight) reason = "fight";
     else if (chase) reason = "chase";
+    else if (support) reason = "support";
     else if (sweep) reason = "sweep";
     else if (seen) reason = "seen";
     else if (spot) reason = "spot";
@@ -195,6 +203,8 @@ export function curveReasons(en: boolean): Record<Reason, string> {
         down: "Down",
         defeat: "Enemy defeated",
         lost: "Enemy lost contact",
+        alert: "Call for backup",
+        support: "Responding",
         sweep: "Enemy searching",
         reacquire: "Enemy regained contact",
         escape: "Pursuit ended",
@@ -214,6 +224,8 @@ export function curveReasons(en: boolean): Record<Reason, string> {
         down: "倒地",
         defeat: "击败敌人",
         lost: "敌人丢失目标",
+        alert: "收到求援",
+        support: "支援中",
         sweep: "敌人搜寻",
         reacquire: "敌人重新发现你",
         escape: "敌人放弃追击",
@@ -233,7 +245,7 @@ export function renderCurve(
   curve: VisitCurve,
   en: boolean,
   seek: (time: number) => void,
-  meta?: Pick<VisitConfig, "seed" | "stage">,
+  meta?: Pick<VisitConfig, "seed" | "stage"> & { support?: boolean },
 ) {
   const { points, peak, peakTime, calmSeconds, average } = curve;
   const { duration } = run;
@@ -363,14 +375,17 @@ export function renderCurve(
   relax.title = hints;
   save.onclick = () => {
     const page = document.createElementNS(NS, "svg");
-    page.setAttribute("viewBox", "0 0 320 282");
+    const showSupport = !!meta?.support || !!run.tracks.support?.length;
+    const extra = showSupport ? 14 : 0;
+    const exportHeight = 282 + extra;
+    page.setAttribute("viewBox", "0 0 320 " + exportHeight);
     page.setAttribute("width", "1280");
-    page.setAttribute("height", "1128");
+    page.setAttribute("height", String(exportHeight * 4));
     page.setAttribute("font-family", "system-ui, sans-serif");
     page.setAttribute("font-size", "10");
     page.setAttribute("fill", sub);
     svg(page, "title", {}, run.route.name + " · " + title);
-    svg(page, "rect", { width: 320, height: 282, fill: "#14212c" });
+    svg(page, "rect", { width: 320, height: exportHeight, fill: "#14212c" });
     svg(page, "text", { x: 12, y: 19, "font-size": 12, fill: "#eff7fd", "font-weight": 700 }, title + " · " + estimate);
     const route = Array.from(run.route.name);
     svg(
@@ -392,17 +407,19 @@ export function renderCurve(
       hp + " HP · " + tr("负重 ", "Load ") + Number(final.weight.toFixed(1)) + "%",
     );
     svg(page, "g", { transform: "translate(10 44)" }).append(plot.cloneNode(true));
-    const lanes = [
+    const lanes: [VisitBand, string, string][] = [
       ["chase", tr("追击", "Chase"), "#ffb05c"],
       ["sweep", tr("敌人搜寻", "Sweep"), "#c3a0ff"],
       ["fight", tr("交战", "Fight"), coral],
       ["loot", tr("搜索物资", "Loot"), gold],
-    ] as const;
+    ];
+    if (showSupport) lanes.splice(1, 0, ["support", tr("支援中", "Support"), "#ff93d4"]);
     lanes.forEach(([kind, label, tone], i) => {
       const yy = 176 + i * 14;
-      svg(page, "text", { x: 31.5, y: yy + 3, "font-size": en ? 8.5 : 7, "text-anchor": "end" }, label);
+      const fontSize = en && kind !== "support" ? 8.5 : 7;
+      svg(page, "text", { x: 31.5, y: yy + 3, "font-size": fontSize, "text-anchor": "end" }, label);
       svg(page, "rect", { x: 10 + left, y: yy - 3, width: right - left, height: 6, rx: 1.5, fill: "#2c4353" });
-      for (const span of run.tracks[kind]) {
+      for (const span of run.tracks[kind] ?? []) {
         svg(page, "rect", {
           x: 10 + x(span.from),
           y: yy - 3,
@@ -413,13 +430,13 @@ export function renderCurve(
         });
       }
     });
-    svg(page, "text", { x: 12, y: 244, fill: color(peak) }, peakText);
-    svg(page, "text", { x: 167, y: 244, "text-anchor": "middle" }, tr("平均 ", "Mean ") + Math.round(average));
-    svg(page, "text", { x: 306, y: 244, fill: mint, "text-anchor": "end" }, calmText);
+    svg(page, "text", { x: 12, y: 244 + extra, fill: color(peak) }, peakText);
+    svg(page, "text", { x: 167, y: 244 + extra, "text-anchor": "middle" }, tr("平均 ", "Mean ") + Math.round(average));
+    svg(page, "text", { x: 306, y: 244 + extra, fill: mint, "text-anchor": "end" }, calmText);
     svg(
       page,
       "text",
-      { x: 12, y: 268, "font-size": 9.5 },
+      { x: 12, y: 268 + extra, "font-size": 9.5 },
       tr("0–100 分　低于 30 为放松，70 及以上为紧张", "0–100 scale   ·   Below 30 calm   ·   70 and above tense"),
     );
     const data = new XMLSerializer().serializeToString(page);
