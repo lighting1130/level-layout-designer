@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 const mod = await build({
   stdin: {
     resolveDir: fileURLToPath(new URL("../src/analysis/", import.meta.url)),
-    contents: ["atlas", "model", "visit-rules", "visit-sim", "visit-navigation", "visit-batch", "../vectors"]
+    contents: ["atlas", "atlas-response", "model", "visit-rules", "visit-sim", "visit-navigation", "visit-batch", "../vectors"]
       .map((name) => 'export * from "./' + name + '";')
       .join("\n"),
   },
@@ -14,8 +14,10 @@ const mod = await build({
   format: "esm",
   write: false,
 });
-const { atlasExample, sanitizeAnalysis, sanitizeVectors, rollVisit, visitCandidates, navigatorFor, simulateVisit, summarize } =
-  await import("data:text/javascript;base64," + Buffer.from(mod.outputFiles[0].contents).toString("base64"));
+const {
+  atlasExample, atlasResponse, atlasReport, sanitizeAnalysis, sanitizeVectors,
+  rollVisit, visitCandidates, navigatorFor, simulateVisit, summarize,
+} = await import("data:text/javascript;base64," + Buffer.from(mod.outputFiles[0].contents).toString("base64"));
 
 const scene = atlasExample(false);
 const original = JSON.stringify(scene);
@@ -26,9 +28,12 @@ const routes = Object.fromEntries(scene.data.routes.map((r) => [r.id, r]));
 assert.equal(scene.scale, 1 / 32);
 assert.deepEqual(sanitizeVectors(scene.vectors), scene.vectors);
 assert.deepEqual(sanitizeAnalysis(scene.data).visit, config);
-assert.deepEqual([config.selection, config.enemyCount, config.lootCount], ["quota", 1, 4]);
+assert.deepEqual([config.selection, config.enemyCount, config.lootCount], ["quota", 2, 4]);
+assert.deepEqual(scene.data.groups, { hall: 1, outside: 1 });
+const indoor = ["g1", "g2", "g3"];
+const outdoor = ["o1", "o2", "o3"];
 assert.deepEqual(
-  scene.data.actors.map(({ id, x, y, rot }) => [id, x / 32, y / 32, rot + 90]),
+  scene.data.actors.filter((a) => indoor.includes(a.id)).map(({ id, x, y, rot }) => [id, x / 32, y / 32, rot + 90]),
   [["g1", 14, 8.93, 180], ["g2", 20, 24.25, 240], ["g3", 38, 21.35, 295]],
 );
 const slots = [
@@ -40,12 +45,18 @@ assert.deepEqual(
   slots.map(([x, y], i) => ["m" + (i + 1), "loot", x * 32, y * 32]),
 );
 
-// All eleven candidates are reachable from Q. The A/B task case is not a
+// All fourteen candidates are reachable from Q. The A/B task case is not a
 // ninth ordinary loot point. Keep the carousel's rounded corners passable.
 const nav = navigatorFor(scene);
 const desk = pt(8, 12);
 const candidates = visitCandidates(scene, config);
-assert.equal(candidates.length, 11);
+assert.equal(candidates.length, 14);
+assert.equal(new Set(candidates.map((p) => p.id)).size, 14);
+assert.deepEqual(
+  candidates.filter((p) => outdoor.includes(p.id)).map(({ id, kind, x, y }) => [id, kind, x / 32, y / 32]),
+  [["o1", "enemy", 14, 36], ["o2", "enemy", 44, 24], ["o3", "enemy", 31, 36]],
+);
+assert.deepEqual(candidates.filter((p) => p.kind === "enemy").map((p) => p.id), [...indoor, ...outdoor]);
 for (const candidate of candidates) {
   assert.ok(nav.clear(candidate, candidate), candidate.id);
   const path = nav.path(desk, candidate);
@@ -90,19 +101,24 @@ for (const [id, metres, expected] of [
   near(run.duration, metres / scene.speed + expected.length * config.search);
 }
 
-// Raising the enemy quota keeps the original sentry and all four items.
-// Language, route choice and support calls do not reshuffle either pool.
+// The floor has two independent pools. The indoor guard must survive a
+// quota change, including the case where a caller sets an excessive quota.
 const en = atlasExample(true);
 const guards = (out) => out.enemies.map((e) => e.actor.id);
 const loot = (out) => out.items.map(({ id, kind, rare }) => [id, kind, rare]);
 const pairs = new Set();
-for (let seed = 55; seed <= 74; seed++) {
+const ordinaryScene = { ...scene, visitGroupOrder: undefined };
+const ordinaryPicks = new Set();
+for (let seed = 1; seed <= 96; seed++) {
   const one = roll({ seed, enemyCount: 1 });
   const two = roll({ seed, enemyCount: 2 });
+  const excess = roll({ seed, enemyCount: 500 });
   const translated = rollVisit(en, { ...config, seed, enemyCount: 2 }, true);
   assert.equal(one.enemies.length, 1);
-  assert.equal(new Set(guards(two)).size, 2);
-  assert.ok(guards(two).includes(guards(one)[0]));
+  assert.ok(indoor.includes(guards(one)[0]));
+  assert.deepEqual(guards(two).filter((id) => indoor.includes(id)), guards(one));
+  assert.equal(guards(two).filter((id) => outdoor.includes(id)).length, 1);
+  assert.deepEqual(excess, two);
   assert.ok(two.enemies.every((e) => e.kind === "guard"));
   assert.equal(new Set(one.items.map((item) => item.id)).size, 4);
   assert.deepEqual(two.items, one.items);
@@ -110,46 +126,120 @@ for (let seed = 55; seed <= 74; seed++) {
   assert.deepEqual(loot(translated), loot(two));
   assert.deepEqual(roll({ seed, enemyCount: 2, route: "east", support: !config.support }), two);
   pairs.add(guards(two).sort().join(","));
+  // An ordinary map using the same group names can draw either group first.
+  const ordinary = rollVisit(ordinaryScene, { ...config, seed, enemyCount: 1 }, false);
+  ordinaryPicks.add(ordinary.enemies[0].actor.group);
 }
-assert.deepEqual(pairs, new Set(["g1,g2", "g1,g3", "g2,g3"]));
+assert.deepEqual(pairs, new Set(indoor.flatMap((g) => outdoor.map((o) => g + "," + o))));
+assert.deepEqual(ordinaryPicks, new Set(["hall", "outside"]));
 
-// Pin a comparison seed, not the UI's opening seed. At the lounge, bringing
-// in the same second guard earlier interrupts the second search.
-function replay(route, enemyCount, support) {
-  const c = { ...config, seed: 55, stage: "mid", route, enemyCount, support };
+// Use fixed comparison fixtures independent of the UI's opening seed and route.
+function replay(seed, route, enemyCount = 2, support = true, hearing) {
+  const c = { ...config, seed, stage: "mid", route, enemyCount, support };
   const out = roll(c);
+  if (hearing !== undefined) out.enemies.find((e) => e.actor.group === "outside").actor.hearing = hearing;
   const run = simulateVisit(scene, routes[route], c, out);
   const summary = summarize(run, c.stage, c.seed, scene.data.profile.threshold);
-  return { out, run, summary };
+  return { out, run, summary, response: atlasResponse(run) };
 }
-const lone = replay("south-search", 1, true);
-const independent = replay("south-search", 2, false);
-const linked = replay("south-search", 2, true);
-assert.deepEqual(guards(lone.out), ["g2"]);
-assert.deepEqual(guards(linked.out), ["g1", "g2"]);
-assert.deepEqual(loot(linked.out), [
-  ["m4", "supplies", false], ["m5", "valuable", true], ["m6", "supplies", false], ["m7", "medical", false],
-]);
-assert.deepEqual(independent.out, linked.out);
-for (const { run, summary } of [lone, independent, linked]) {
-  assert.deepEqual(pickups(run), ["m5", "m4"]);
-  assert.equal(summary.load, 18);
+
+// Check the recorded path, including each turn around the outside planters.
+// Entry is the time of crossing the threshold, not a chase or fight event.
+function checkEntry({ run, response }, door) {
+  const { id, entry } = response;
+  assert.equal(entry?.door, door);
+  const trace = run.actorTrace(id);
+  assert.ok(trace.length > 1);
+  assert.equal(trace[0].time, 0);
+  const start = candidates.find((p) => p.id === id);
+  assert.deepEqual(trace[0], { x: start.x, y: start.y, time: 0 });
+  for (let i = 1; i < trace.length; i++) {
+    const from = trace[i - 1], to = trace[i];
+    assert.ok(from.time < to.time);
+    assert.ok(nav.clear(from, to), id + " crosses a wall at " + to.time);
+  }
+  const actor = run.at(entry.time).actors.find((a) => a.id === id);
+  if (door === "S") {
+    near(actor.y / 32, 32);
+    assert.ok(actor.x / 32 > 6 && actor.x / 32 < 10);
+  } else {
+    near(actor.x / 32, 40);
+    assert.ok(actor.y / 32 > 16 && actor.y / 32 < 20);
+  }
 }
-assert.equal(lone.summary.fights, 1);
-assert.equal(lone.summary.alerts, 0);
-assert.equal(independent.summary.fights, 2);
-assert.equal(independent.summary.supports, 0);
-assert.equal(linked.summary.fights, 2);
-assert.equal(linked.summary.supportFights, 1);
-const join = linked.run.events.find((e) => e.kind === "fight" && e.sourceId === "g2");
-assert.equal(join.id, "g1");
-assert.equal(linked.run.at(join.time).searchId, "m4");
-assert.ok(join.time < independent.run.events.find((e) => e.kind === "fight" && e.id === "g1").time);
-assert.ok(linked.summary.curve.calmSeconds < independent.summary.curve.calmSeconds);
-near(linked.summary.hp, independent.summary.hp);
-// The same pair on the direct east route can respond without joining.
-const direct = replay("east", 2, true);
+
+for (const [seed, route, responder, door, items, load] of [
+  [33, "south-search", "o1", "S", ["m5", "m4"], 14],
+  [15, "east-search", "o2", "E", ["m8", "m6"], 16],
+]) {
+  const lone = replay(seed, route, 1);
+  const off = replay(seed, route, 2, false);
+  const linked = replay(seed, route);
+  assert.deepEqual(guards(lone.out), ["g2"]);
+  assert.deepEqual(guards(linked.out), ["g2", responder]);
+  assert.deepEqual(off.out, linked.out);
+  assert.equal(lone.response, undefined);
+  assert.equal(atlasReport(lone.run, false), "");
+  assert.deepEqual(lone.run.actorTrace(responder), []);
+  assert.equal(off.response.entry, undefined);
+  assert.equal(off.response.contact, undefined);
+  assert.match(atlasReport(off.run, true), /No alert/);
+  for (const { run, summary } of [lone, off, linked]) {
+    assert.deepEqual(pickups(run), items);
+    assert.equal(summary.load, load);
+  }
+  assert.equal(lone.summary.fights, 1);
+  assert.equal(off.summary.fights, 1);
+  assert.equal(off.summary.supports, 0);
+  const { run, response, summary } = linked;
+  checkEntry(linked, door);
+  assert.equal(response.id, responder);
+  assert.equal(response.joined, true);
+  assert.equal(response.alert, run.events.find((e) => e.kind === "fight" && e.id === "g2").time);
+  near(response.sent - response.alert, config.supportDelay);
+  assert.ok(response.sent < response.entry.time && response.entry.time < response.fight);
+  assert.ok(response.sent < response.contact && response.contact <= response.fight);
+  assert.equal(response.fight, run.events.find((e) => e.kind === "fight" && e.sourceId === "g2").time);
+  assert.deepEqual([summary.alerts, summary.supports, summary.supportFights, summary.fights], [1, 1, 1, 2]);
+  assert.ok(summary.hp < off.summary.hp);
+  assert.ok(summary.curve.calmSeconds < off.summary.curve.calmSeconds);
+  assert.match(atlasReport(run, false), door === "S" ? /接报.*出发.*进南门.*支援参战/ : /接报.*出发.*进东门.*支援参战/);
+  assert.match(atlasReport(run, true), door === "S" ? /Alert.*Sent.*South entry.*Joined/ : /Alert.*Sent.*East entry.*Joined/);
+  if (door === "E") assert.equal(run.at(response.fight).searchId, "m6");
+}
+
+// An independent detection can also lead to a fight. Change only the outside
+// guard's hearing for this control and keep support enabled.
+const own = replay(33, "south-search", 2, true, 1);
+checkEntry(own, "S");
+assert.equal(own.response.contact, 0);
+assert.equal(own.response.alert, undefined);
+assert.equal(own.response.sent, undefined);
+assert.equal(own.response.joined, false);
+assert.ok(own.response.fight > own.response.entry.time);
+assert.equal(own.summary.supportFights, 0);
+assert.match(atlasReport(own.run, false), /自行发现.*进南门.*交战/);
+assert.match(atlasReport(own.run, true), /Own contact.*South entry.*Fight/);
+
+// An earlier finish can leave the responder inside without a fight or
+// still outside the hall. Neither counts as joining combat.
+const direct = replay(15, "east");
+checkEntry(direct, "E");
 assert.equal(direct.summary.supports, 1);
 assert.equal(direct.summary.supportFights, 0);
+assert.equal(direct.response.joined, false);
+assert.equal(direct.response.fight, undefined);
+assert.match(atlasReport(direct.run, false), /进东门.*未参战/);
+const distant = replay(1, "east");
+assert.equal(distant.response.id, "o3");
+assert.equal(distant.summary.supports, 1);
+assert.equal(distant.response.entry, undefined);
+assert.equal(distant.response.joined, false);
+assert.match(atlasReport(distant.run, true), /Sent.*Stayed outside/);
+const pendingConfig = { ...config, stage: "mid", seed: 15, route: "east", support: true, supportDelay: 10 };
+const pending = simulateVisit(scene, routes.east, pendingConfig, direct.out);
+assert.equal(atlasResponse(pending).alert, direct.response.alert);
+assert.equal(atlasResponse(pending).sent, undefined);
+assert.match(atlasReport(pending, false), /接报.*尚未出发/);
 assert.equal(JSON.stringify(scene), original);
-console.log("Atlas candidate positions, route clearance, pickups, quotas and paired runs passed.");
+console.log("Atlas indoor and outdoor quotas, pickups, door crossings, independent contact and support reports passed.");

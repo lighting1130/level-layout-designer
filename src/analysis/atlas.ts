@@ -14,7 +14,7 @@ export function atlasExample(en: boolean): Scene {
   const route = (id: string, label: string, category: Category, coords: number[][]) => {
     data.routes.push({
       id, name: label, category, points: coords.map(([x,y]) => point(x,y)),
-      dashed: false, arrows: true, visible: id === "south", color: id.startsWith("south") ? "#3ca2f5" : "#38c798",
+      dashed: false, arrows: true, visible: id === "south-search", color: id.startsWith("south") ? "#3ca2f5" : "#38c798",
     });
   };
   route("south",name("南门直达","South direct"),"main",[[8,32],[8,12]]);
@@ -27,19 +27,29 @@ export function atlasExample(en: boolean): Scene {
     [34.15,23],[26.3,23],[26.3,24.7],[26.3,23],[8,23],[8,12],
   ]);
   const guard = (id: string, x: number, y: number, facing: number, label: string) => ({
-    ...createActor("enemy", point(x,y), data.profile, label), id, rot: facing - 90,
+    ...createActor("enemy", point(x,y), data.profile, label), id, group: "hall", rot: facing - 90,
+  });
+  // Each group has its own cap and a separate seed ranking. Reducing the
+  // budget for an indoor-only comparison never replaces the hall patrol.
+  data.groups = { hall: 1, outside: 1 };
+  const outdoor = (id: string, x: number, y: number, facing: number, label: string) => ({
+    ...guard(id, x, y, facing, label), group: "outside", hearing: 0.25,
   });
   data.actors = [
     guard("g1",14,8.93,180,name("分拣区","Sorting")),
     guard("g2",20,24.25,240,name("接机座椅","Seating")),
     guard("g3",38,21.35,295,name("东门南侧","East door")),
+    outdoor("o1",14,36,90,name("南侧步道","South walk")),
+    outdoor("o2",44,24,180,name("接驳站","Shuttle stop")),
+    outdoor("o3",31,36,90,name("南侧远端","Far south walk")),
   ];
   const slots = [[9.65,4.75],[14.3,3.95],[38.15,6.1],[1.5,22.4],[13.2,29.55],[26.3,25.2],[38.5,27.85],[34.15,15.15]];
   data.visit = {
-    ...data.visit, selection: "quota", enemyCount: 1, lootCount: 4, seed: 55, route: "south", support: true,
+    ...data.visit, selection: "quota", enemyCount: 2, lootCount: 4, seed: 58, route: "south-search", support: true,
     points: slots.map(([x,y],i) => ({ ...point(x,y), id: "m"+(i+1), kind: "loot", type: "random" })),
   };
   return {
+    visitGroupOrder: ["hall", "outside"],
     data, vectors: atlasFloor(), cells: [], notes: [], images: [],
     icons: [
       { id: "S",kind:"door",...point(8,32),rot:270,size:42 },
@@ -50,6 +60,9 @@ export function atlasExample(en: boolean): Scene {
       {name: name("墙体","Wall"), role:"wall",color:"#71839a"},
       {name: name("低柜","Counter"), role:"wall",color:"#407578",height:0.9},
       {name: name("地面","Floor"), role:"floor",color:"#2a3742"},
+      {name: name("花池","Planter"), role:"wall",color:"#517857",height:0.9},
+      {name: name("接驳车","Shuttle"), role:"wall",color:"#dfab49",height:3},
+      {name: name("接驳步道","Walkway"), role:"floor",color:"#414f55"},
     ],
   };
 }

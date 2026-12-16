@@ -1,8 +1,8 @@
 import type { VectorShape } from "../vectors";
 
 // T2 arrivals hall, measured from the north-west corner of the 40 × 32 m
-// floor. The scene legend assigns height to each colour. Only the walls,
-// columns, sorting shelves and arrivals display block eye-level sight.
+// floor. The shuttle stop extends the site east and south of the hall.
+// The scene legend assigns height to each colour.
 export function atlasFloor(): VectorShape[] {
   const shapes: VectorShape[] = [];
   const wall = "#71839a", low = "#407578";
@@ -15,7 +15,19 @@ export function atlasFloor(): VectorShape[] {
       ...(sides ? { sides } : {}),
     });
   }
-  block(0, 0, 40, 32, "#2a3742");
+  const floor = "#2a3742", walk = "#414f55", planter = "#517857";
+  block(0, 0, 40, 32, floor);
+  block(0, 32, 45.6, 6, walk);
+  block(40, 0, 5.6, 32, walk);
+  block(45.6, 0, 3.7, 38, floor);
+  for (let i = 0; i < 6; ++i) block(45.9, 30.2 + 0.6 * i, 2.4, 0.32, walk);
+
+  block(40.35, 0.1, 2, 15.8, planter);
+  block(40.35, 19.8, 2, 10.8, planter);
+  block(10, 32.5, 32.3, 1.85, planter);
+  block(0.2, 32.5, 5.6, 1.85, planter);
+  block(45.8, 20.2, 2.25, 7.6, "#dfab49");
+  for (const y of [20.65, 26.45]) block(45.94, y, 1.98, 0.88, floor);
 
   // Match the atlas's square-ended wall strokes at 24.5 drawing units/m.
   function partition(x: number, y: number, X: number, Y: number, width = 8.5) {
@@ -23,8 +35,11 @@ export function atlasFloor(): VectorShape[] {
     const left = Math.max(0, x - r), top = Math.max(0, y - r);
     block(left, top, Math.min(40, X + r) - left, Math.min(32, Y + r) - top, wall);
   }
-  partition(0, 0, 40, 0, 11);
-  partition(0, 0, 0, 32, 11);
+  // Extend the north and west walls at their existing indoor thickness.
+  block(0, 0, 49.3, 11 / 49, wall);
+  block(0, 0, 11 / 49, 38, wall);
+  block(49.2, 0, 0.1, 38, wall);
+  block(0, 37.9, 49.3, 0.1, wall);
   partition(0, 32, 6, 32, 11);
   partition(10, 32, 40, 32, 11);
   partition(40, 0, 40, 16, 11);
@@ -83,7 +98,15 @@ export function atlasFloor(): VectorShape[] {
   block(0.75, 0.85, 1.3, 5.65);
   for (const [x, y] of [[4, 2], [8.6, 2], [6.25, 5.3]]) {
     disc(x, y, 16.95 / 24.5);
-    for (const sign of [-1, 1]) disc(x + sign * 1.05, y, 7 / 24.5);
+    // Round stroke caps keep the tiny stools circular while keeping the
+    // complete site below the shared navigation graph's 448-node limit.
+    for (const sign of [-1, 1]) {
+      const cx = x + sign * 1.05;
+      shapes.push({
+        kind: "line", a: pt(cx - 0.001, y), b: pt(cx + 0.001, y),
+        color: low, width: 32 * 14 / 24.5, fill: false, bend: null, constrain: false,
+      });
+    }
   }
   for (const [x, y] of [[9.9, 6.6], [1.3, 19.9], [4.7, 22.1], [11.4, 27.45], [28.7, 27.45], [38.8, 10.7], [38.8, 13.3]])
     disc(x, y, 15 / 24.5);

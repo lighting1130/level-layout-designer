@@ -5,8 +5,9 @@ import type { Camera } from "../camera";
 import type { Panel } from "./panels";
 import type { Pt, Scene } from "./types";
 import { uid } from "./model";
-import { drawVisit, supportColor } from "./visit-draw";
+import { drawVisit, outdoorColor, supportColor } from "./visit-draw";
 import { setEntryView } from "./sample";
+import { atlasReport } from "./atlas-response";
 import { normalizeVisit, rollVisit, visitCandidates, enemyName, lootName, enemyColor } from "./visit-rules";
 import { simulateVisit } from "./visit-sim";
 import { compareVisits, stages, stats, summarize, nextSeed, sampleSize, type VisitSample } from "./visit-batch";
@@ -146,13 +147,13 @@ export class VisitPanel {
     this.reveals = [];
     this.report = this.curtain = undefined;
   }
-  private enemyLabel(id: string, numbered: boolean) {
+  private enemyLabel(id: string, numbered: boolean, showName = true) {
     const enemies = this.run!.roll.enemies;
     const index = enemies.findIndex((v) => v.actor.id === id);
     if (index < 0) return "";
     const enemy = enemies[index];
     const name = enemyName(enemy.kind, this.en);
-    const title = enemy.actor.name && name !== enemy.actor.name ? name + " · " + enemy.actor.name : name;
+    const title = showName && enemy.actor.name && name !== enemy.actor.name ? name + " · " + enemy.actor.name : name;
     return numbered ? "#" + this.enemyNumbers.get(id) + " " + title : title;
   }
   private label(e: VisitEvent, reveal = true) {
@@ -163,7 +164,7 @@ export class VisitPanel {
       return (item.rare ? "★ " : "") + item.name + extra;
     }
     if (e.kind === "down") return this.tr("生命耗尽，行程中止", "Out of HP · run ended");
-    const title = this.enemyLabel(e.id, reveal && (this.config.support || this.config.selection === "quota"));
+    const title = this.enemyLabel(e.id, reveal && (this.config.support || this.config.selection === "quota"), reveal || !this.readOnlySpawns);
     if (reveal && e.sourceId) {
       if (e.kind === "alert") return this.enemyLabel(e.sourceId, true) + " → " + title;
       const caller = "#" + this.enemyNumbers.get(e.sourceId);
@@ -194,7 +195,7 @@ export class VisitPanel {
   draw(ctx: CanvasRenderingContext2D, cam: Camera, time: number, w: number, h: number, state: HTMLElement) {
     const { scene, run, config, editing, blind, tr } = this;
     if (!scene) return;
-    drawVisit(ctx, cam, scene, config, run, time, this.en, editing, editing ? this.focus : "", w, h, blind, this.enemyNumbers);
+    drawVisit(ctx, cam, scene, config, run, time, this.en, editing, editing ? this.focus : "", w, h, blind, this.enemyNumbers, this.readOnlySpawns);
     this.hud.hidden = !run || editing;
     if (!run) return;
     if (editing) {
@@ -265,7 +266,11 @@ export class VisitPanel {
   key(parent: HTMLElement) {
     const tr = this.tr;
     parent.replaceChildren();
-    for (const [color, label] of [
+    const legend = this.readOnlySpawns && this.editing ? [
+      [enemyColor("guard"), tr("楼内 3 选 1", "Inside · 1 of 3")],
+      [outdoorColor, this.config.enemyCount === 2 ? tr("楼外 3 选 1", "Outside · 1 of 3") : tr("楼外未启用", "Outside · off")],
+      ["#86d8ff", tr("物资 8 选 4", "Loot · 4 of 8")],
+    ] : [
       ["#62efc9", tr("玩家", "Player")],
       [eventColors.chase, tr("追击", "Pursuit")],
       ...(this.config.support ? [[supportColor, tr("支援", "Support")]] : []),
@@ -274,7 +279,8 @@ export class VisitPanel {
       ["#86d8ff", tr("物资", "Loot")],
       ["#ffcf6a", tr("稀有 / 钥匙", "Rare / key")],
       ["#a6b6be", tr("已拾取", "Taken")],
-    ]) {
+    ];
+    for (const [color, label] of legend) {
       const s = el(parent, "span");
       const i = el(s, "i");
       i.style.background = color;
@@ -303,7 +309,7 @@ export class VisitPanel {
       }
     }
   }
-  render(host: HTMLElement, t: Panel, seek: (time: number) => void) {
+  render(host: HTMLElement, t: Panel, seek: (time: number) => void, play: () => void) {
     const { tr, en } = this,
       { scene, commit, setMode } = t,
       d = scene.data;
@@ -407,7 +413,7 @@ export class VisitPanel {
     }).dataset.visit = "blind";
     const editLabel = this.editing ? tr("完成布点", "Done") : tr("布置点位", "Edit spawns");
     const atlasLabel = this.editing ? tr("返回试跑", "Back to run") : tr("查看候选", "View spawns");
-    btn(
+    const edit = btn(
       quick,
       atlas ? atlasLabel : editLabel,
       () => {
@@ -416,7 +422,9 @@ export class VisitPanel {
         setMode("");
       },
       this.editing ? "is-on" : "",
-    ).dataset.visit = "edit";
+    );
+    edit.dataset.visit = "edit";
+    edit.disabled = atlas && this.blind;
     if (t.showAtlas || t.showPursuit) {
       const demos = row(root);
       if (t.showAtlas) btn(demos, tr("图册示例", "Atlas demo"), t.showAtlas).dataset.visit = "atlas-demo";
@@ -428,22 +436,43 @@ export class VisitPanel {
       help(
         presets,
         tr(
-          "原案巡查 3 选 1，普通物资 8 选 4。单人无其他守卫响应。双人试跑假设增派一人，任务黄箱另计。",
-          "The original picks 1 of 3 guards and 4 of 8 loot points. A lone guard has no backup. The comparison adds a guard. The quest case is separate.",
+          "楼内巡查 3 选 1，普通物资 8 选 4，任务黄箱另计。启用楼外巡查时，另外 3 选 1。",
+          "Pick 1 of 3 guards inside and 4 of 8 loot spots, excluding the quest case. Outside adds 1 of 3 guards.",
         ),
       );
       const choices = row(presets);
       for (const count of [1, 2]) {
-        const active = c.selection === "quota" && c.enemyCount === count && c.lootCount === 4 &&
-          (count === 1 || (c.support && c.pursuit && c.combat));
-        const title = count === 1 ? tr("原案", "Original") : tr("双人联动试跑", "Two guards + support");
+        const active = c.enemyCount === count;
+        const title = count === 1 ? tr("仅楼内", "Inside only") : tr("楼内 + 楼外", "Inside + outside");
         const b = btn(choices, title, () => {
           this.editing = false;
           seek(0);
-          set({ selection: "quota", enemyCount: count, lootCount: 4, pursuit: true, combat: true, support: true });
+          set({ enemyCount: count });
         }, active ? "is-on" : "");
         b.dataset.visit = count === 1 ? "atlas-single" : "atlas-duo";
         b.setAttribute("aria-pressed", String(active));
+      }
+      const demos = row(presets);
+      for (const [door, title, route, seed] of [
+        ["south", tr("南门支援", "South support"), "south-search", 58],
+        ["east", tr("东门支援", "East support"), "east-search", 55],
+      ] as const) {
+        const b = btn(demos, "▷ " + title, () => {
+          this.editing = false;
+          this.reviewing = false;
+          seek(0);
+          commit((o) => {
+            o.gait = "run";
+            o.weight = 0;
+            o.visit = {
+              ...normalizeVisit(), points: o.visit.points, route, seed, support: true,
+              selection: "quota", enemyCount: 2, lootCount: 4,
+            };
+          });
+          play();
+        }, "vr-atlas-run");
+        b.dataset.visit = "atlas-" + door;
+        b.title = tr("中期 · 种子 ", "Mid · Seed ") + seed;
       }
     }
     // Apply the preset only in the disposable arrivals hall.
@@ -473,53 +502,61 @@ export class VisitPanel {
         tr("  物资 ", "  Loot ") +
         (quota ? c.lootCount : rule.loot + "%"),
     );
-    const selection = row(rules);
-    el(selection, "span", tr("抽取方式", "Spawn rule"), "an-help");
-    select(
-      selection,
-      tr("抽取方式", "Spawn rule"),
-      [["chance", tr("按概率", "Chance")], ["quota", tr("定数量", "Fixed count")]],
-      c.selection,
-      (v) => set({ selection: v === "quota" ? "quota" : "chance" }),
-    ).dataset.visit = "selection";
-    const odds = (parent: HTMLElement, key: keyof typeof rule, text: string) => {
-      input(
-        parent,
-        text,
-        rule[key],
-        0,
-        100,
-        (v) => commit((o) => (o.visit.rules[c.stage][key] = v)),
-        0.1,
-      ).dataset.visit = key;
-    };
-    const a = row(rules),
-      b = row(rules);
-    if (quota) {
-      input(a, tr("敌人数", "Enemies"), c.enemyCount, 0, 500, (enemyCount) => set({ enemyCount })).dataset.visit = "enemyCount";
-      input(a, tr("物资数", "Loot items"), c.lootCount, 0, 500, (lootCount) => set({ lootCount })).dataset.visit = "lootCount";
+    if (atlas) {
+      help(
+        rules,
+        tr(
+          "楼外巡查员的听力系数为 0.25。默认能听到 4 m 内的普通跑步和 6 m 内的超重跑步。求援半径独立计算。",
+          "The outside guard has 0.25× hearing. By default, running carries 4 m, or 6 m with a heavy load. Calls use a separate radius.",
+        ),
+      );
     } else {
-      odds(a, "enemy", tr("敌人出现 %", "Enemy spawn %"));
-      odds(a, "loot", tr("物资出现 %", "Loot spawn %"));
-    }
-    odds(b, "elite", tr("其中队长 %", "Captain share %"));
-    odds(b, "rare", tr("其中稀有 %", "Rare share %"));
-    help(
-      rules,
-      quota
-        ? tr(
-            "各阶段按指定数量抽取，受候选数和分组上限限制。钥匙也参与抽取。随机类型和稀有率仍按阶段计算。",
-            "Fixed counts apply across stages, limited by available slots and groups. Keys share the loot pool. Random types and rarity still vary by stage.",
-          )
-        : tr(
-            "每个点先抽是否出现，再抽类型和品质。固定类型保留，钥匙必出。改进程时种子不变。",
-            "Roll for presence first, then type or rarity. Fixed types stay fixed. Keys always spawn. Stage changes keep the seed.",
-          ),
-    );
-    btn(rules, tr("重置本档概率", "Reset stage odds"), () =>
-      commit((o) => (o.visit.rules[c.stage] = normalizeVisit().rules[c.stage])),
-    );
-    if (!atlas) {
+      const selection = row(rules);
+      el(selection, "span", tr("抽取方式", "Spawn rule"), "an-help");
+      select(
+        selection,
+        tr("抽取方式", "Spawn rule"),
+        [["chance", tr("按概率", "Chance")], ["quota", tr("定数量", "Fixed count")]],
+        c.selection,
+        (v) => set({ selection: v === "quota" ? "quota" : "chance" }),
+      ).dataset.visit = "selection";
+      const odds = (parent: HTMLElement, key: keyof typeof rule, text: string) => {
+        input(
+          parent,
+          text,
+          rule[key],
+          0,
+          100,
+          (v) => commit((o) => (o.visit.rules[c.stage][key] = v)),
+          0.1,
+        ).dataset.visit = key;
+      };
+      const a = row(rules),
+        b = row(rules);
+      if (quota) {
+        input(a, tr("敌人数", "Enemies"), c.enemyCount, 0, 500, (enemyCount) => set({ enemyCount })).dataset.visit = "enemyCount";
+        input(a, tr("物资数", "Loot items"), c.lootCount, 0, 500, (lootCount) => set({ lootCount })).dataset.visit = "lootCount";
+      } else {
+        odds(a, "enemy", tr("敌人出现 %", "Enemy spawn %"));
+        odds(a, "loot", tr("物资出现 %", "Loot spawn %"));
+      }
+      odds(b, "elite", tr("其中队长 %", "Captain share %"));
+      odds(b, "rare", tr("其中稀有 %", "Rare share %"));
+      help(
+        rules,
+        quota
+          ? tr(
+              "各阶段按指定数量抽取，受候选数和分组上限限制。钥匙也参与抽取。随机类型和稀有率仍按阶段计算。",
+              "Fixed counts apply across stages, limited by available slots and groups. Keys share the loot pool. Random types and rarity still vary by stage.",
+            )
+          : tr(
+              "每个点先抽是否出现，再抽类型和品质。固定类型保留，钥匙必出。改进程时种子不变。",
+              "Roll for presence first, then type or rarity. Fixed types stay fixed. Keys always spawn. Stage changes keep the seed.",
+            ),
+      );
+      btn(rules, tr("重置本档概率", "Reset stage odds"), () =>
+        commit((o) => (o.visit.rules[c.stage] = normalizeVisit().rules[c.stage])),
+      );
       check(rules, tr("纳入地图已有敌人和物资", "Include map enemies and loot"), c.existing, (existing) =>
         set({ existing }),
       );
@@ -600,6 +637,13 @@ export class VisitPanel {
     const report = (this.report = el(root, "div", "", "vr-report"));
     report.hidden = this.blind;
     curtain.hidden = !report.hidden;
+    if (atlas && !this.blind && c.enemyCount === 2) {
+      const outside = atlasReport(run, en);
+      if (outside) {
+        const line = el(report, "div", tr("楼外巡查 · ", "Outside · ") + outside, "vr-atlas-report");
+        line.dataset.visit = "atlas-report";
+      }
+    }
     this.results(report, run, (time) => {
       this.reviewing = true;
       seek(time);

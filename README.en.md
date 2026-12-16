@@ -104,13 +104,13 @@ Green shows the player's view, blue-gray marks occluded angles and red shows ene
 
 ### POI runs
 
-**Start with the terminal from the design atlas.** Open **Analysis → POI runs → Atlas demo**. Choose **View spawns** to locate the three guard posts and eight loot spots, then **Back to run**. The demo leaves your project unchanged.
+**Try outside support at the terminal.** Open **Analysis → POI runs → Atlas demo** and choose **View spawns**. The hall always gets one guard from posts #1–#3. A separate draw selects one outside guard from the south walk, shuttle stop and far south walk. Four of eight loot spots are filled. The quest case is separate. Choose **Back to run** to see the draw. Exiting the demo restores your project.
 
-1. Choose **Original**. Each run picks one guard and four ordinary loot spots. The routes end at service desk Q. The yellow quest case triggered there is separate from the loot draw. Waiting for the carousel and collecting the case fall outside the timed run.
-2. Under **Run route**, compare **South direct** with **East direct**. Keep the same seed and stage. How soon do you see the guard? What can you collect along the way? Choose **New run** for a fresh draw.
-3. Try **Two guards + support** to test a hypothetical second guard. With the same seed, the first guard and the loot stay in place. To isolate the effect of support, keep both guards, the route, **Combat** and **Pursuit** unchanged and toggle only **Support**.
+1. Try **South support** or **East support**. Turn off **Player view** to check the alert, departure, door crossing and fight times. Pink dots connect the caller and recipient. Pink dashes trace the response route.
+2. In **Inside + outside**, toggle only **Support** to compare the same two guards with and without a call. Choose **Inside only** to remove the outside guard. Keeping the seed preserves the hall guard and all four items.
+3. Switch the east detour to **East direct**. A responder may enter the building and still miss the player. Timing stops at desk Q, before the player waits for or collects the quest case.
 
-**Follow a call for help.** Turn off **Player view** and select a call in the event log. Pink dots link the caller and recipient. Pink dashes trace the response route. After a delay, idle enemies nearby navigate around obstacles to investigate the player’s position when the fight started. In **Original**, the lone guard has nobody to call.
+The outside guard uses 0.25× hearing to help distinguish footsteps from calls for help. The default call radius is 22 m with a 0.8 s delay. These are design assumptions.
 
 - **Alerts** counts each recipient. A guard who detects the player during the delay reacts directly. **Sent** counts actual departures, and **Joined** counts responses that lead to combat before the guard gives up.
 - **Peak opponents** is the most enemies fighting the player at once. The **Support** band runs from departure until the guard detects the player or gives up. It includes time spent searching the area. Overlapping responses count once toward duration.

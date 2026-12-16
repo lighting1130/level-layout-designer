@@ -81,6 +81,8 @@ export interface Analysis {
   heatSeconds: number;
 }
 export interface Scene {
+  /** Optional order for filling fixed-count enemy groups in a built-in scene. */
+  visitGroupOrder?: readonly string[];
   cells: Cell[];
   vectors: VectorShape[];
   icons: MapIcon[];

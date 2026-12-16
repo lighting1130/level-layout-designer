@@ -487,7 +487,7 @@ export function openAnalysis(host: Host, preset: Panel["demo"] | boolean = false
       visit.render(side, t, (value) => {
         pause();
         time = value;
-      });
+      }, play);
     else if (tab === "poi") poiPanel(side, t);
     else if (tab === "export") exportTab(side, t);
     else panel(side, t);

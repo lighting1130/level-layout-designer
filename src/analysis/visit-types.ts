@@ -103,4 +103,6 @@ export interface VisitRun {
   outcome: "complete" | "down";
   step: number;
   at: (time: number) => VisitFrame;
+  /** Replay knots, including navigation corners, up to removal. */
+  actorTrace: (id: string) => (Pt & { time: number })[];
 }

@@ -250,9 +250,18 @@ function selectSlots(scene: Scene, config: VisitConfig) {
   const pool = quota
     ? slots
     : slots.filter((p) => p.actor && draw(seed, "spawn:actor:" + p.id) * 100 < rules[stage].enemy);
+  // In a preset with ordered groups, a reduced enemy budget removes
+  // optional groups first. Within each group use exactly the same seed rank.
+  const order = quota && scene.visitGroupOrder;
+  const priority = (p: Candidate) => {
+    if (!order || p.kind !== "enemy") return 0;
+    const i = order.indexOf(p.actor?.group ?? "");
+    return i < 0 ? order.length : i;
+  };
   const ranked = pool
-    .map((p) => ({ p, rank: draw(seed, (quota ? "quota:" + p.kind + ":" : "rank:") + p.id) }))
+    .map((p) => ({ p, priority: priority(p), rank: draw(seed, (quota ? "quota:" + p.kind + ":" : "rank:") + p.id) }))
     .sort((a, b) => {
+      if (a.priority !== b.priority) return a.priority - b.priority;
       if (!quota || a.rank !== b.rank) return a.rank - b.rank;
       return a.p.id < b.p.id ? -1 : a.p.id > b.p.id ? 1 : 0;
     });
