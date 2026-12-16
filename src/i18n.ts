@@ -62,6 +62,8 @@ const EN: Record<string, string> = {
   "打开之前导出的工程文件 (Ctrl+O)": "Open a saved project file (Ctrl+O)",
   "导入": "Import",
   "把楼层导出成 PNG 图片，底部带颜色和图标说明 (Ctrl+Shift+S)": "Export levels as PNG images with a color and icon key (Ctrl+Shift+S)",
+  "关卡分析": "Analysis",
+  "查看动线、视野、感知和模拟": "Routes, visibility, senses and simulation",
   "导出图片": "Export image",
   "导入一张参考图垫在格子下面（也可以直接把图片拖进画布，或 Ctrl+V 粘贴截图）": "Import a reference image under the cells (or drag an image onto the canvas, or paste with Ctrl+V)",
   "参考图": "Reference",

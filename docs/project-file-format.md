@@ -75,4 +75,13 @@
 
 版本 3 的文件没有参考图，可以直接导入。
 
-版本 5 新增的字段（`legend[].id/role/height`、`floors[].elevation/wallHeight`、`floors[].icons[].rot`）都是给游戏引擎导入用的，都可选；网页画图不使用它们。版本 4 及更早的文件照常导入。UE 导入插件见 `engine/unreal/`。
+版本 5 新增的字段（`legend[].id/role/height`、`floors[].elevation/wallHeight`、`floors[].icons[].rot`）为可选字段。关卡分析会读取墙体类型、高度和图标朝向。版本 4 及更早的文件照常导入。UE 导入插件见 `engine/unreal/`。
+
+### 关卡分析
+
+版本 5 允许在每个楼层中保存两个可选字段。
+
+- `floors[].icons[].id` 是图标的稳定标识，供敌人、物资和机关连线引用。
+- `floors[].analysis` 保存动线、观察点、敌人及其巡逻和刷新组、POI、图层开关、移动参数和预设。坐标使用与平滑图形相同的世界坐标。距离在显示时按工程比例换算成米。数据定义见 [types.ts](../src/analysis/types.ts)，导入时的默认值见 [model.ts](../src/analysis/model.ts)。
+
+缺少分析数据时可以直接打开旧工程。UE 插件仍按原有字段生成白盒。旧版网页重新保存工程时可能丢失上述可选字段，编辑分析数据时请使用新版。

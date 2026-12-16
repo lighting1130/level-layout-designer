@@ -1,3 +1,5 @@
+import { sanitizeAnalysis } from "./analysis/model";
+import type { Analysis } from "./analysis/types";
 import type { Cell } from "./cells";
 import { getLang, t } from "./i18n";
 import { sanitizeVectors, type VectorShape } from "./vectors";
@@ -31,6 +33,8 @@ export interface LegendData {
 }
 
 export interface FloorData {
+  /** Optional v5-compatible editor metadata; no change to UE geometry. */
+  analysis?: Analysis;
   /** 楼层号：1 = 第一层，2 = 第二层，-1 = 负一层……没有 0 */
   level: number;
   cells: Cell[];
@@ -97,6 +101,7 @@ export function sanitizeFloors(list: unknown, knownImage?: (id: string) => boole
       out.push({
         level: f.level, cells: sanitizeCells(f.cells), vectors: sanitizeVectors(f.vectors), notes: sanitizeNotes(f.notes),
         images: sanitizeRefImages(f.images, knownImage), icons: sanitizeIcons(f.icons, knownImage),
+        ...(f.analysis && typeof f.analysis === "object" ? { analysis: sanitizeAnalysis(f.analysis) } : {}),
         ...(elevation !== undefined ? { elevation } : {}), ...(wallHeight !== undefined ? { wallHeight } : {}),
       });
     }

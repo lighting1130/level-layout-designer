@@ -1,4 +1,7 @@
 import { Camera } from "./camera";
+import { openAnalysis, paintPreview } from "./analysis/editor";
+import { bindIcons, motion, sanitizeAnalysis, uid } from "./analysis/model";
+import type { Analysis, Scene } from "./analysis/types";
 import { captureStatic, getLang, setLang, t } from "./i18n";
 import { CELL_SIZE, SUBDIVISION, brushLevel, drawBackground, drawGrid, finestLevel, levelStep } from "./grid";
 import { CellLayer, type Cell, type Change } from "./cells";
@@ -15,6 +18,8 @@ import { DEFAULT_WALL_HEIGHT, ENGINE_ROLES, defaultElevation, guessRole, parseMe
 
 // 先记下页面里写死的中文，之后切换语言时替换（必须在动态生成内容之前）
 captureStatic(document.body);
+let previewAnalysis = false;
+let previewScene: Scene | undefined;
 const canvas = document.getElementById("canvas") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
 const $ = (id: string) => document.getElementById(id)!;
@@ -79,6 +84,7 @@ const legendList = $("legend-list");
 const legendPanel = $("legend");
 
 function saveLegend() {
+  previewScene = undefined;
   try { localStorage.setItem(LEGEND_KEY, JSON.stringify(legendData())); } catch { /* 忽略 */ }
 }
 
@@ -382,7 +388,7 @@ $("stroke-inc").addEventListener("click", () => strokeStep(1));
 
 // ---------------- 撤销 / 重做 ----------------
 /** 一步撤销：格子的修改记录 + （若有改动）修改前的平滑图形列表 */
-interface Entry { floor: number; cells: Change; vectors?: VectorShape[]; notes?: Note[]; images?: RefImage[]; icons?: MapIcon[] }
+interface Entry { analysis?: Analysis | null; floor: number; cells: Change; vectors?: VectorShape[]; notes?: Note[]; images?: RefImage[]; icons?: MapIcon[] }
 const undoStack: Entry[] = [];
 const redoStack: Entry[] = [];
 /** 当前楼层的平滑图形（画在格子和网格之上）；切换楼层时与 floors 同步 */
@@ -403,7 +409,7 @@ let icons: MapIcon[] = [];
 /** 用户导入的图标库（所有楼层共用） */
 let customIcons: CustomIcon[] = [];
 /** elevation / wallHeight：导入游戏引擎用的标高和墙高（米，版本 5），不设置时用默认值 */
-interface Floor { level: number; layer: CellLayer; vectors: VectorShape[]; notes: Note[]; images: RefImage[]; icons: MapIcon[]; elevation?: number; wallHeight?: number }
+interface Floor { analysis?: Analysis; level: number; layer: CellLayer; vectors: VectorShape[]; notes: Note[]; images: RefImage[]; icons: MapIcon[]; elevation?: number; wallHeight?: number }
 /** 按楼层号从高到低排列 */
 let floors: Floor[] = [{ level: 1, layer, vectors, notes, images, icons }];
 let currentLevel = 1;
@@ -491,7 +497,7 @@ function renderFloors() {
     const b = document.createElement("button");
     b.className = "floor-row";
     b.setAttribute("aria-pressed", String(f.level === currentLevel));
-    const count = f.layer.size + (f.level === currentLevel ? vectors.length + notes.length + images.length + icons.length : f.vectors.length + f.notes.length + f.images.length + f.icons.length);
+    const count = f.layer.size + (f.analysis?.routes.length ?? 0) + (f.analysis?.actors.length ?? 0) + (f.level === currentLevel ? vectors.length + notes.length + images.length + icons.length : f.vectors.length + f.notes.length + f.images.length + f.icons.length);
     const name = document.createElement("span");
     name.textContent = floorName(f.level);
     const meta = document.createElement("span");
@@ -573,6 +579,10 @@ function applyEntry(e: Entry): Entry {
   if (e.notes) { inv.notes = notes; notes = e.notes; }
   if (e.images) { inv.images = images; images = e.images; imgSel = null; }
   if (e.icons) { inv.icons = icons; icons = e.icons; }
+  if (e.analysis !== undefined) {
+    inv.analysis = currentFloor().analysis ?? null;
+    currentFloor().analysis = e.analysis ?? undefined;
+  }
   return inv;
 }
 function afterEdit() {
@@ -597,7 +607,13 @@ $("btn-clear").addEventListener("click", () => {
   images = [];
   icons = [];
   imgSel = null;
-  commit(ch, before, notesBefore, imagesBefore, iconsBefore);
+  const old = currentFloor().analysis;
+  currentFloor().analysis = undefined;
+  if (old) {
+    undoStack.push({ floor: currentLevel, cells: ch, vectors: before, notes: notesBefore, images: imagesBefore, icons: iconsBefore, analysis: old });
+    redoStack.length = 0;
+    afterEdit();
+  } else commit(ch, before, notesBefore, imagesBefore, iconsBefore);
 });
 
 // ---------------- 本地保存（刷新页面不丢） ----------------
@@ -607,7 +623,7 @@ const FLOORS_KEY = "level-layout-designer.floors.v1";
 function floorData(): FloorData[] {
   syncFloor();
   return floors.map((f) => ({
-    level: f.level, cells: f.layer.toJSON(), vectors: f.vectors, notes: f.notes, images: f.images, icons: f.icons,
+    level: f.level, cells: f.layer.toJSON(), vectors: f.vectors, notes: f.notes, images: f.images, icons: f.icons, analysis: f.analysis,
     ...(f.elevation !== undefined ? { elevation: f.elevation } : {}), ...(f.wallHeight !== undefined ? { wallHeight: f.wallHeight } : {}),
   }));
 }
@@ -615,7 +631,7 @@ function loadFloors(data: FloorData[], current: number) {
   floors = sanitizeFloors(data, (id) => imageStore.has(id)).map((f) => {
     const l = new CellLayer();
     l.load(f.cells);
-    return { level: f.level, layer: l, vectors: f.vectors, notes: f.notes, images: f.images, icons: f.icons, elevation: f.elevation, wallHeight: f.wallHeight };
+    return { level: f.level, layer: l, vectors: f.vectors, notes: f.notes, images: f.images, icons: f.icons, analysis: f.analysis, elevation: f.elevation, wallHeight: f.wallHeight };
   });
   const cur = floors.find((f) => f.level === current) ?? floors.find((f) => f.level === 1) ?? floors[0];
   currentLevel = cur.level;
@@ -678,6 +694,7 @@ function flushSave() {
   }
 }
 function save() {
+  previewScene = undefined;
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(flushSave, 300);
 }
@@ -814,6 +831,10 @@ function frame() {
     if (showRulers) drawRulers();
     for (const f of others) drawVectors(ctx, cam, f.vectors, floorAlpha(f.level));
     drawVectors(ctx, cam, hiddenVec ? vectors.filter((v) => !hiddenVec.has(v)) : vectors);
+    if (previewAnalysis && !dragging && currentFloor().analysis) {
+      if (!previewScene) previewScene = makeScene();
+      paintPreview(ctx, cam, previewScene, width, height);
+    }
     drawDraft();
     const getImg = (id: string) => imageStore.get(id);
     for (const f of others) drawIcons(ctx, cam, f.icons, getImg, floorAlpha(f.level));
@@ -890,6 +911,7 @@ unitInput.addEventListener("change", () => {
   const v = Number(unitInput.value);
   if (!(v > 0) || !isFinite(v)) { syncUnitInput(); toast(t("请输入大于 0 的数字"), true); return; }
   setMetersPerCell(v);
+  previewScene = undefined;
   syncUnitInput();
   updateCursorCell(hover?.x ?? width / 2, hover?.y ?? height / 2);
   requestRender();
@@ -2017,7 +2039,7 @@ function placeIcon(sx: number, sy: number) {
   // 同一位置已有同样的图标就不重复放
   if (icons.some((o) => o.kind === ic.kind && o.x === ic.x && o.y === ic.y && o.size === ic.size)) return;
   const before = icons;
-  icons = [...icons, ic];
+  icons = [...icons, { ...ic, id: uid() }];
   commit(new Map(), undefined, undefined, undefined, before);
 }
 
@@ -2122,6 +2144,7 @@ renderIconPalette();
 
 // 直接粘贴截图（Ctrl+V）
 window.addEventListener("paste", (e) => {
+  if (document.getElementById("analysis-editor")) return;
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
   const item = [...(e.clipboardData?.items ?? [])].find((i) => i.type.startsWith("image/"));
   const file = item?.getAsFile();
@@ -2815,6 +2838,7 @@ function zoomCenter(factor: number) {
   requestRender();
 }
 window.addEventListener("keydown", (e) => {
+  if (document.getElementById("analysis-editor")) return;
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
   // 导出窗口开着时不触发画布快捷键
   if (!exportDialog.hidden) return;
@@ -3120,12 +3144,14 @@ $("btn-import").addEventListener("click", () => fileInput.click());
 window.addEventListener("dragover", (e) => e.preventDefault());
 window.addEventListener("drop", async (e) => {
   e.preventDefault();
+  if (document.getElementById("analysis-editor")) return;
   const file = e.dataTransfer?.files?.[0];
   if (!file) return;
   if (file.type.startsWith("image/")) { void importImageFile(file, localPoint(e)); return; }
   try { loadProject(parseProject(await file.text())); } catch (err) { toast(t("导入失败：{msg}", { msg: (err as Error).message }), true); }
 });
 window.addEventListener("keydown", (e) => {
+  if (document.getElementById("analysis-editor")) return;
   if (!(e.ctrlKey || e.metaKey)) return;
   if (e.key === "s" || e.key === "S") {
     e.preventDefault();
@@ -3133,6 +3159,52 @@ window.addEventListener("keydown", (e) => {
     else void exportProject();
   }
   else if (e.key === "o" || e.key === "O") { e.preventDefault(); fileInput.click(); }
+});
+
+function makeScene(): Scene {
+  const floor = currentFloor();
+  const data = bindIcons(floor.analysis ?? sanitizeAnalysis(), icons, getLang() === "en");
+  return {
+    data, ...motion(data), scale: getMetersPerCell() / CELL_SIZE, wallHeight: floor.wallHeight ?? DEFAULT_WALL_HEIGHT,
+    cells: layer.toJSON(), vectors, icons, images, notes, legend: legendData(),
+  };
+}
+$("btn-analysis").addEventListener("click", () => {
+  if (document.getElementById("analysis-editor")) return;
+  endStroke(); cancelDraft(); clearSelection();
+  if (editing) saveNote();
+  const floor = currentFloor(), before = floor.analysis;
+  for (const ic of icons) if (!ic.id) ic.id = uid();
+  const originalIcons = icons;
+  let modified = false;
+  openAnalysis({
+    scene: makeScene(), level: currentLevel, title: nameInput.value.trim() || t("未命名关卡"),
+    en: getLang() === "en", images: imageStore, preview: previewAnalysis, exportProject,
+    view: { ...cam.screenToWorld(width / 2, height / 2), zoom: cam.zoom },
+    save(data) {
+      modified = true;
+      floor.analysis = data;
+      const links = new Map(data.actors.filter(a => a.iconId).map(a => [a.iconId!,a]));
+      icons = originalIcons.map(ic => {
+        const linked = ic.id && links.get(ic.id);
+        return linked ? { ...ic, x: linked.x, y: linked.y, rot: normRot(linked.rot) } : ic;
+      });
+      save();
+    },
+    close(preview) {
+      previewAnalysis = preview;
+      if (preview && !floor.analysis) { floor.analysis = makeScene().data; modified = true; }
+      if (modified) {
+        undoStack.push({ floor: currentLevel, cells: new Map(), analysis: before ?? null, icons: originalIcons });
+        if (undoStack.length > 200) undoStack.shift();
+        redoStack.length = 0;
+        afterEdit();
+      }
+      previewScene = undefined;
+      requestRender();
+      $("btn-analysis").focus();
+    },
+  });
 });
 
 // ---------------- 中英文切换 ----------------
