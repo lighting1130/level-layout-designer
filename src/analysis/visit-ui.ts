@@ -5,8 +5,9 @@ import type { Camera } from "../camera";
 import type { Panel } from "./panels";
 import type { Pt, Scene } from "./types";
 import { uid } from "./model";
-import { drawVisit } from "./visit-draw";
-import { normalizeVisit, rollVisit, enemyName, lootName, enemyColor } from "./visit-rules";
+import { drawVisit, supportColor } from "./visit-draw";
+import { setEntryView } from "./sample";
+import { normalizeVisit, rollVisit, visitCandidates, enemyName, lootName, enemyColor } from "./visit-rules";
 import { simulateVisit } from "./visit-sim";
 import { compareVisits, stages, stats, summarize, nextSeed, sampleSize, type VisitSample } from "./visit-batch";
 import type { Stage, EnemyKind, LootKind, VisitConfig, VisitEvent, VisitPoint, VisitRun } from "./visit-types";
@@ -83,6 +84,8 @@ const eventColors: Record<VisitEvent["kind"], string> = {
   chase: "#ffb05c",
   lost: "#b4c6dc",
   sweep: "#c3a0ff",
+  alert: "#ffc1e6",
+  support: supportColor,
   reacquire: "#ff9e64",
   fight: "#ff7878",
   escape: "#83eada",
@@ -100,7 +103,9 @@ export class VisitPanel {
   private route = "";
   private config = normalizeVisit();
   private focus = "";
+  private enemyNumbers = new Map<string, number>();
   editing = false;
+  private readOnlySpawns = false;
   private blind = false;
   private buttons: HTMLButtonElement[] = [];
   private reveals: { time: number; row: HTMLElement }[] = [];
@@ -141,7 +146,16 @@ export class VisitPanel {
     this.reveals = [];
     this.report = this.curtain = undefined;
   }
-  private label(e: VisitEvent) {
+  private enemyLabel(id: string, numbered: boolean) {
+    const enemies = this.run!.roll.enemies;
+    const index = enemies.findIndex((v) => v.actor.id === id);
+    if (index < 0) return "";
+    const enemy = enemies[index];
+    const name = enemyName(enemy.kind, this.en);
+    const title = enemy.actor.name && name !== enemy.actor.name ? name + " · " + enemy.actor.name : name;
+    return numbered ? "#" + this.enemyNumbers.get(id) + " " + title : title;
+  }
+  private label(e: VisitEvent, reveal = true) {
     if (e.kind === "loot" || e.kind === "pickup") {
       const item = this.run!.roll.items.find((i) => i.id === e.id)!;
       const extra =
@@ -149,9 +163,12 @@ export class VisitPanel {
       return (item.rare ? "★ " : "") + item.name + extra;
     }
     if (e.kind === "down") return this.tr("生命耗尽，行程中止", "Out of HP · run ended");
-    const enemy = this.run!.roll.enemies.find((v) => v.actor.id === e.id)!;
-    const name = enemyName(enemy.kind, this.en);
-    const title = enemy.actor.name && name !== enemy.actor.name ? name + " · " + enemy.actor.name : name;
+    const title = this.enemyLabel(e.id, reveal && (this.config.support || this.config.selection === "quota"));
+    if (reveal && e.sourceId) {
+      if (e.kind === "alert") return this.enemyLabel(e.sourceId, true) + " → " + title;
+      const caller = "#" + this.enemyNumbers.get(e.sourceId);
+      return title + this.tr("（应 " + caller + " 求援）", " · called by " + caller);
+    }
     return e.kind === "defeat" && e.hp !== undefined ? title + " · " + healthText(e.hp) + " HP" : title;
   }
   private action(kind: VisitEvent["kind"]) {
@@ -163,6 +180,8 @@ export class VisitPanel {
       loot: tr("搜索物资", "Looting"),
       pickup: tr("拾取", "Picked up"),
       chase: tr("追击", "Pursuit"),
+      alert: tr("发出求援", "Call"),
+      support: tr("前往支援", "Respond"),
       lost: tr("丢失目标", "Lost you"),
       sweep: tr("敌人搜寻", "Sweep"),
       reacquire: tr("重新发现", "Found you"),
@@ -175,11 +194,11 @@ export class VisitPanel {
   draw(ctx: CanvasRenderingContext2D, cam: Camera, time: number, w: number, h: number, state: HTMLElement) {
     const { scene, run, config, editing, blind, tr } = this;
     if (!scene) return;
-    drawVisit(ctx, cam, scene, config, run, time, this.en, editing, editing ? this.focus : "", w, h, blind);
+    drawVisit(ctx, cam, scene, config, run, time, this.en, editing, editing ? this.focus : "", w, h, blind, this.enemyNumbers);
     this.hud.hidden = !run || editing;
     if (!run) return;
     if (editing) {
-      state.textContent = tr("布点中", "Editing");
+      state.textContent = this.readOnlySpawns ? tr("候选点", "Spawns") : tr("布点中", "Editing");
       return;
     }
     const hidden = blind && !this.reviewing && time < run.duration;
@@ -199,6 +218,7 @@ export class VisitPanel {
       finished = time >= run.duration,
       heavy = f.weight >= scene.data.profile.threshold;
     const combat = f.fighting.length > 0,
+      incoming = blind ? 0 : f.supporting.length,
       chased = !blind && f.chasing.length > 0,
       sweeping = !blind && f.sweeping.length > 0;
     const label = finished
@@ -214,13 +234,25 @@ export class VisitPanel {
             : sweeping
               ? tr("敌人搜寻", "Sweep")
               : tr("行进中", "Moving");
-    state.textContent = label;
+    const support = tr("支援中", "Support");
+    state.textContent = incoming && !combat && !finished && !f.searching ? support : label;
     state.style.color =
-      f.hp <= 0 || combat ? eventColors.fight : chased ? eventColors.chase : sweeping ? eventColors.sweep : "#a7dace";
-    this.status.textContent =
-      !finished && !combat && !chased && sweeping
-        ? tr("敌人搜寻", "Sweep")
-        : label + (combat && !finished && !blind ? " ×" + f.fighting.length : "");
+      f.hp <= 0 || combat
+        ? eventColors.fight
+        : incoming && !finished
+          ? supportColor
+          : chased
+            ? eventColors.chase
+            : sweeping
+              ? eventColors.sweep
+              : "#a7dace";
+    this.status.textContent = label;
+    if (!finished && !blind) {
+      if (combat) this.status.textContent += " ×" + f.fighting.length;
+      if (incoming) {
+        this.status.textContent = (combat ? this.status.textContent + " · " : "") + support + " ×" + incoming;
+      } else if (!combat && !chased && sweeping) this.status.textContent = tr("敌人搜寻", "Sweep");
+    }
     this.status.style.color = state.style.color;
     this.hp.textContent = healthText(f.hp) + " HP";
     this.hp.style.color = f.hp <= 30 ? eventColors.fight : "#83eace";
@@ -236,6 +268,7 @@ export class VisitPanel {
     for (const [color, label] of [
       ["#62efc9", tr("玩家", "Player")],
       [eventColors.chase, tr("追击", "Pursuit")],
+      ...(this.config.support ? [[supportColor, tr("支援", "Support")]] : []),
       [eventColors.sweep, tr("敌人搜寻", "Sweep")],
       [eventColors.fight, tr("交战", "Combat")],
       ["#86d8ff", tr("物资", "Loot")],
@@ -249,7 +282,7 @@ export class VisitPanel {
     }
   }
   click(t: Panel, p: Pt, tolerance: number) {
-    if (!this.editing) return;
+    if (!this.editing || this.readOnlySpawns) return;
     const { mode, commit } = t;
     if (mode === "visit:move") {
       t.setMode("");
@@ -274,6 +307,8 @@ export class VisitPanel {
     const { tr, en } = this,
       { scene, commit, setMode } = t,
       d = scene.data;
+    const atlas = t.demo === "atlas";
+    this.readOnlySpawns = atlas;
     const routes = d.routes.filter((r) => r.category !== "patrol");
     const route = routes.find((r) => r.id === d.visit.route) ?? routes.find((r) => r.id === t.selected) ?? routes[0];
     const regions = d.poi.regions;
@@ -289,6 +324,11 @@ export class VisitPanel {
       this.scene = scene;
       this.route = c.route;
       this.run = route && simulateVisit(scene, route, c, rollVisit(scene, c, en));
+      // Quota comparisons keep the numbers of missing candidates reserved.
+      const ids = c.selection === "quota"
+        ? visitCandidates(scene, c).filter((p) => p.kind === "enemy").map((p) => p.id)
+        : this.run?.roll.enemies.map((v) => v.actor.id) ?? [];
+      this.enemyNumbers = new Map(ids.map((id, i) => [id, i + 1]));
       if (!this.selecting) this.samples = undefined;
       this.reviewing = false;
     }
@@ -365,10 +405,11 @@ export class VisitPanel {
       seek(0);
       setMode("");
     }).dataset.visit = "blind";
-    if (t.showPursuit) btn(quick, tr("追击示例", "Chase demo"), t.showPursuit).dataset.visit = "pursuit-demo";
+    const editLabel = this.editing ? tr("完成布点", "Done") : tr("布置点位", "Edit spawns");
+    const atlasLabel = this.editing ? tr("返回试跑", "Back to run") : tr("查看候选", "View spawns");
     btn(
       quick,
-      this.editing ? tr("完成布点", "Done") : tr("布置点位", "Edit spawns"),
+      atlas ? atlasLabel : editLabel,
       () => {
         this.editing = !this.editing;
         seek(0);
@@ -376,18 +417,71 @@ export class VisitPanel {
       },
       this.editing ? "is-on" : "",
     ).dataset.visit = "edit";
-    if (this.editing) this.points(root, t, c);
+    if (t.showAtlas || t.showPursuit) {
+      const demos = row(root);
+      if (t.showAtlas) btn(demos, tr("图册示例", "Atlas demo"), t.showAtlas).dataset.visit = "atlas-demo";
+      if (t.showPursuit) btn(demos, tr("追击示例", "Chase demo"), t.showPursuit).dataset.visit = "pursuit-demo";
+    }
+    if (this.editing && !atlas) this.points(root, t, c);
+    if (atlas) {
+      const presets = el(root, "div", "", "vr-atlas");
+      help(
+        presets,
+        tr(
+          "原案巡查 3 选 1，普通物资 8 选 4。单人无其他守卫响应。双人试跑假设增派一人，任务黄箱另计。",
+          "The original picks 1 of 3 guards and 4 of 8 loot points. A lone guard has no backup. The comparison adds a guard. The quest case is separate.",
+        ),
+      );
+      const choices = row(presets);
+      for (const count of [1, 2]) {
+        const active = c.selection === "quota" && c.enemyCount === count && c.lootCount === 4 &&
+          (count === 1 || (c.support && c.pursuit && c.combat));
+        const title = count === 1 ? tr("原案", "Original") : tr("双人联动试跑", "Two guards + support");
+        const b = btn(choices, title, () => {
+          this.editing = false;
+          seek(0);
+          set({ selection: "quota", enemyCount: count, lootCount: 4, pursuit: true, combat: true, support: true });
+        }, active ? "is-on" : "");
+        b.dataset.visit = count === 1 ? "atlas-single" : "atlas-duo";
+        b.setAttribute("aria-pressed", String(active));
+      }
+    }
+    // Apply the preset only in the disposable arrivals hall.
+    if (t.demo === "arrivals" && routes.some((r) => r.id === "south") && !this.editing) {
+      const demo = row(root);
+      demo.classList.add("vr-support-demo");
+      btn(demo, tr("随机联动示例", "Random support"), () => {
+        this.blind = false;
+        seek(0);
+        if (t.mode) setMode("");
+        commit((o) => {
+          setEntryView(o, "south");
+          o.gait = "run";
+          o.weight = 0;
+          o.visit = { ...normalizeVisit(), points: o.visit.points, seed: 56, route: "south", support: true };
+        });
+      }).dataset.visit = "support-demo";
+      el(demo, "small", tr("南门 · 中期 · 种子 56", "South · Mid · Seed 56"));
+    }
+    const quota = c.selection === "quota";
     const rules = section(
       root,
       tr("本档规则", "Stage rules") +
         " · " +
         tr("敌人 ", "Enemy ") +
-        rule.enemy +
-        "%  " +
-        tr("物资 ", "Loot ") +
-        rule.loot +
-        "%",
+        (quota ? c.enemyCount : rule.enemy + "%") +
+        tr("  物资 ", "  Loot ") +
+        (quota ? c.lootCount : rule.loot + "%"),
     );
+    const selection = row(rules);
+    el(selection, "span", tr("抽取方式", "Spawn rule"), "an-help");
+    select(
+      selection,
+      tr("抽取方式", "Spawn rule"),
+      [["chance", tr("按概率", "Chance")], ["quota", tr("定数量", "Fixed count")]],
+      c.selection,
+      (v) => set({ selection: v === "quota" ? "quota" : "chance" }),
+    ).dataset.visit = "selection";
     const odds = (parent: HTMLElement, key: keyof typeof rule, text: string) => {
       input(
         parent,
@@ -401,30 +495,42 @@ export class VisitPanel {
     };
     const a = row(rules),
       b = row(rules);
-    odds(a, "enemy", tr("敌人出现 %", "Enemy spawn %"));
-    odds(a, "elite", tr("其中队长 %", "Captain share %"));
-    odds(b, "loot", tr("物资出现 %", "Loot spawn %"));
+    if (quota) {
+      input(a, tr("敌人数", "Enemies"), c.enemyCount, 0, 500, (enemyCount) => set({ enemyCount })).dataset.visit = "enemyCount";
+      input(a, tr("物资数", "Loot items"), c.lootCount, 0, 500, (lootCount) => set({ lootCount })).dataset.visit = "lootCount";
+    } else {
+      odds(a, "enemy", tr("敌人出现 %", "Enemy spawn %"));
+      odds(a, "loot", tr("物资出现 %", "Loot spawn %"));
+    }
+    odds(b, "elite", tr("其中队长 %", "Captain share %"));
     odds(b, "rare", tr("其中稀有 %", "Rare share %"));
     help(
       rules,
-      tr(
-        "每个点先抽是否出现，再抽类型和品质。固定类型保留，钥匙必出。改进程时种子不变。",
-        "Roll for presence first, then type or rarity. Fixed types stay fixed. Keys always spawn. Stage changes keep the seed.",
-      ),
+      quota
+        ? tr(
+            "各阶段按指定数量抽取，受候选数和分组上限限制。钥匙也参与抽取。随机类型和稀有率仍按阶段计算。",
+            "Fixed counts apply across stages, limited by available slots and groups. Keys share the loot pool. Random types and rarity still vary by stage.",
+          )
+        : tr(
+            "每个点先抽是否出现，再抽类型和品质。固定类型保留，钥匙必出。改进程时种子不变。",
+            "Roll for presence first, then type or rarity. Fixed types stay fixed. Keys always spawn. Stage changes keep the seed.",
+          ),
     );
     btn(rules, tr("重置本档概率", "Reset stage odds"), () =>
       commit((o) => (o.visit.rules[c.stage] = normalizeVisit().rules[c.stage])),
     );
-    check(rules, tr("纳入地图已有敌人和物资", "Include map enemies and loot"), c.existing, (existing) =>
-      set({ existing }),
-    );
-    help(
-      rules,
-      tr(
-        "地图上的启用敌人、物资也按出现率抽取，保留原类型、感知、分组上限和地图物资品质。",
-        "Enabled map enemies and loot use spawn odds, keeping their types, senses, group limits and map loot quality.",
-      ),
-    );
+    if (!atlas) {
+      check(rules, tr("纳入地图已有敌人和物资", "Include map enemies and loot"), c.existing, (existing) =>
+        set({ existing }),
+      );
+      help(
+        rules,
+        tr(
+          "启用的敌人和物资也参与抽取，保留原类型、感知、分组上限和地图物资品质。",
+          "Map enemies and loot join the draw with their types, senses, group limits and loot quality.",
+        ),
+      );
+    }
     const params = row(rules);
     input(
       params,
@@ -483,7 +589,7 @@ export class VisitPanel {
         const line = el(
           curtain,
           "div",
-          timeText(e.time) + " · " + this.action(e.kind) + " " + this.label(e),
+          timeText(e.time) + " · " + this.action(e.kind) + " " + this.label(e, false),
           "vr-reveal",
         );
         line.style.color = eventColors[e.kind];
@@ -507,9 +613,13 @@ export class VisitPanel {
     for (const [key, label] of [
       ["combat", tr("交战", "Combat")],
       ["pursuit", tr("追击", "Pursuit")],
+      ["support", tr("敌人联动", "Support")],
       ["dynamicLoad", tr("动态负重", "Auto load")],
     ] as const) {
       check(controls, label, c[key], (v) => commit((o) => (o.visit[key] = v))).dataset.visit = key;
+    }
+    if (c.support && (!c.pursuit || !c.combat)) {
+      help(root, tr("同时开启交战和追击，附近敌人才会支援。", "Enable Combat and Pursuit to allow support calls."));
     }
     const { weight, profile } = scene.data;
     const settings = section(
@@ -573,6 +683,32 @@ export class VisitPanel {
       settings,
       tr("交战时暂停移动和搜索物资，生命归零就结束本局。", "Combat pauses movement and looting. At 0 HP the run ends."),
     );
+    const support = row(settings);
+    input(
+      support,
+      tr("求援半径 m", "Call radius m"),
+      c.supportRadius,
+      0,
+      100,
+      (n) => commit((o) => (o.visit.supportRadius = n)),
+      0.1,
+    ).dataset.visit = "supportRadius";
+    input(
+      support,
+      tr("支援延迟 s", "Response delay s"),
+      c.supportDelay,
+      0,
+      10,
+      (n) => commit((o) => (o.visit.supportDelay = n)),
+      0.1,
+    ).dataset.visit = "supportDelay";
+    help(
+      settings,
+      tr(
+        "开启联动、交战和追击后，开战的敌人会向附近的空闲同伴求援。粉色点线表示求援，虚线是支援路线。援军前往当时的交战点，发现玩家后改为追击。",
+        "With Support, Combat and Pursuit on, combat alerts nearby idle allies. Pink dots show the call. Pink dashes show the route to the reported location. Sensing the player takes priority.",
+      ),
+    );
     const starting = row(settings);
     input(starting, tr("起始负重 %", "Start load %"), weight, 0, 500, (n) =>
       commit((o) => (o.weight = n)),
@@ -607,6 +743,9 @@ export class VisitPanel {
         Object.assign(o.visit, {
           combat,
           pursuit,
+          support: defaults.support,
+          supportRadius: defaults.supportRadius,
+          supportDelay: defaults.supportDelay,
           dynamicLoad,
           loads,
           chaseSeconds,
@@ -728,6 +867,17 @@ export class VisitPanel {
         summary.items +
         tr(" 件", summary.items === 1 ? " item" : " items"),
     );
+    if (c.support && c.combat && c.pursuit) {
+      const chain = el(card, "div", "", "vr-support");
+      el(
+        chain,
+        "b",
+        tr("收到求援 ", "Alerts ") + summary.alerts +
+          tr("  ·  出发 ", "  ·  Sent ") + summary.supports +
+          tr("  ·  参战 ", "  ·  Joined ") + summary.supportFights,
+      );
+      el(chain, "span", tr("同时交战最多 ", "Peak opponents ") + summary.maxFighting + tr(" 名", ""));
+    }
     const timeline = el(card, "div", "", "vr-tracks");
     const labels = {
       spot: tr("看见敌人", "In view"),
@@ -737,9 +887,11 @@ export class VisitPanel {
       sweep: tr("敌人搜寻", "Sweep"),
       fight: tr("交战中", "Combat"),
       chase: tr("被追击", "Chased"),
+      support: tr("支援中", "Support"),
     };
     const percent = (v: number) => (v / run.duration) * 100 + "%";
-    for (const kind of ["spot", "seen", "heard", "chase", "sweep", "fight", "loot"] as const) {
+    for (const kind of ["spot", "seen", "heard", "chase", "support", "sweep", "fight", "loot"] as const) {
+      if (kind === "support" && !c.support) continue;
       const line = el(timeline, "div", "", "vr-track");
       const spans = run.tracks[kind];
       const total = spans.reduce((sum, s) => sum + s.to - s.from, 0);
@@ -779,7 +931,7 @@ export class VisitPanel {
       b.dataset.event = e.kind;
       b.style.setProperty("--ev-color", eventColors[e.kind]);
       el(b, "time", timeText(e.time));
-      el(b, "b", this.action(e.kind));
+      el(b, "b", e.kind === "fight" && e.sourceId ? tr("支援参战", "Joined") : this.action(e.kind));
       el(b, "span", this.label(e));
       this.buttons.push(b);
     }
@@ -800,7 +952,8 @@ export class VisitPanel {
       const n = el(list, "span", label + (met ? " ✓" : ""));
       n.style.color = color;
     }
-    for (const v of enemies) badge(enemyName(v.kind, this.en), enemyColor(v.kind), encountered.has(v.actor.id));
+    for (const v of enemies)
+      badge(this.enemyLabel(v.actor.id, c.support || c.selection === "quota"), enemyColor(v.kind), encountered.has(v.actor.id));
     for (const v of items) badge(v.name, v.rare ? "#ffcf6a" : "#86d8ff", encountered.has(v.id));
     help(
       roster,
@@ -862,6 +1015,22 @@ export class VisitPanel {
         if (stage === c.stage) line.className = "vr-current";
         for (const v of [names[stage], fights.toFixed(1), String(down), peak.toFixed(1), calm.toFixed(1) + " s"])
           el(line, "td", v);
+      }
+      if (c.support && c.combat && c.pursuit) {
+        const calls = el(box, "table");
+        const cols = calls.createTHead().insertRow();
+        for (const title of [
+          tr("阶段", "Stage"),
+          tr("支援出发/局", "Sent/run"),
+          tr("支援参战/局", "Joined/run"),
+        ]) el(cols, "th", title);
+        const body = calls.createTBody();
+        for (const stage of stages) {
+          const avg = stats(rows.filter((s) => s.stage === stage));
+          const line = body.insertRow();
+          if (stage === c.stage) line.className = "vr-current";
+          for (const v of [names[stage], avg.supports.toFixed(2), avg.supportFights.toFixed(2)]) el(line, "td", v);
+        }
       }
       help(
         box,
@@ -941,8 +1110,8 @@ function saveSamples(rows: VisitSample[], en: boolean, names: Record<Stage, stri
     return;
   }
   const title = en
-    ? "Stage,Seed,First sight (s),Enemy,Heard (s),Seen (s),Loot,Rare,Duration (s),Distance (m),Outcome,Chases,Fights,Combat (s),Defeated,End HP,End load %,Peak,Peak (s),Mean tension,Calm (s),Enemy sweeps,Enemy sweep (s),Reacquisitions"
-    : "阶段,种子,首次目击秒,首次目击类型,被听见秒,被看见秒,拾取件数,其中稀有,总秒数,已走米数,结果,追击次数,交战次数,交战秒数,击败数量,剩余生命,最终负重百分比,紧张峰值,峰值秒,平均紧张度,放松秒数,敌人搜寻次数,敌人搜寻秒数,重新发现次数";
+    ? "Stage,Seed,First sight (s),Enemy,Heard (s),Seen (s),Loot,Rare,Duration (s),Distance (m),Outcome,Chases,Fights,Combat (s),Defeated,End HP,End load %,Peak,Peak (s),Mean tension,Calm (s),Enemy sweeps,Enemy sweep (s),Reacquisitions,Alerts,Support departures,Support fights,Support (s),Peak simultaneous opponents"
+    : "阶段,种子,首次目击秒,首次目击类型,被听见秒,被看见秒,拾取件数,其中稀有,总秒数,已走米数,结果,追击次数,交战次数,交战秒数,击败数量,剩余生命,最终负重百分比,紧张峰值,峰值秒,平均紧张度,放松秒数,敌人搜寻次数,敌人搜寻秒数,重新发现次数,收到求援次数,支援出发次数,支援参战次数,支援秒数,同时交战人数峰值";
   const data = rows.map((r) =>
     [
       names[r.stage],
@@ -969,6 +1138,11 @@ function saveSamples(rows: VisitSample[], en: boolean, names: Record<Stage, stri
       r.sweeps,
       r.sweepSeconds.toFixed(2),
       r.reacquisitions,
+      r.alerts,
+      r.supports,
+      r.supportFights,
+      r.supportSeconds.toFixed(2),
+      r.maxFighting,
     ].join(","),
   );
   downloadCSV("poi-runs-" + rows[0].seed, [title, ...data]);

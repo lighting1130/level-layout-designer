@@ -14,7 +14,9 @@ export interface Panel extends Tools {
   setTab: (tab: Tab) => void;
   setNode: (i: number) => void;
   showDemo: () => void;
+  demo?: "arrivals" | "pursuit" | "atlas";
   showPursuit?: () => void;
+  showAtlas?: () => void;
   draft: number;
   finish: () => void;
   back: () => void;

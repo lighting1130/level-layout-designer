@@ -18,6 +18,7 @@ const mint = "#62efc9",
   chase = "#ffb05c",
   sweep = "#c3a0ff",
   fight = "#ff7878";
+export const supportColor = "#ff93d4";
 const tau = Math.PI * 2;
 const glyphs = {
   scavenger: "M-4 0L0 -4L4 0L0 4Z",
@@ -53,9 +54,8 @@ function ring(ctx: Context, p: Pt, r: number, color: string, end = 1) {
 
 // These are the remaining walkable segments from the simulation. Never
 // infer a shortcut to the player, even when no path was found.
-function planLine(ctx: Context, start: Pt, points: Pt[], searching: boolean, time: number) {
+function planLine(ctx: Context, start: Pt, points: Pt[], searching: boolean, time: number, color: string) {
   if (!points.length) return;
-  const color = searching ? sweep : chase;
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(start.x, start.y);
@@ -81,6 +81,28 @@ function planLine(ctx: Context, start: Pt, points: Pt[], searching: boolean, tim
     ctx.fillStyle = ink;
     ctx.fill();
   }
+}
+
+// Calls link the two positions at the instant of the alert. The moving
+// response has a separate path that follows the actual walkable segments.
+function callLine(ctx: Context, from: Pt, to: Pt, radius: number, showRadius: boolean) {
+  ctx.save();
+  if (showRadius && radius > 7 && radius < 10000) {
+    ctx.globalAlpha = 0.53;
+    ctx.setLineDash([4, 8]);
+    ring(ctx, from, radius, supportColor);
+    ctx.globalAlpha = 1;
+  }
+  if (dist(from, to) < 100000) {
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
+    ctx.setLineDash([1, 6]);
+    ctx.strokeStyle = "#ffc1e6";
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 // Keep the text in CSS pixels. Reserve the markers before placing any label.
@@ -138,7 +160,10 @@ export function drawVisit(
   width: number,
   height: number,
   blind = false,
+  numbers: ReadonlyMap<string, number> = new Map(),
 ) {
+  const quota = config.selection === "quota";
+  const numbered = (config.support || quota) && !blind;
   const screen = (p: Pt) => cam.worldToScreen(p.x, p.y);
   const visible = (p: Pt) => p.x >= -20 && p.y >= -20 && p.x < width + 20 && p.y < height + 20;
   const reserved: Rect[] = [{ x: 0, y: 0, w: 250, h: 56 }],
@@ -242,7 +267,7 @@ export function drawVisit(
     const r = enemy ? 9 : 8;
     if (accent) {
       ctx.save();
-      if (accent === chase || accent === sweep) {
+      if (accent === chase || accent === sweep || accent === supportColor) {
         ctx.setLineDash(accent === sweep ? [2, 4] : [5, 4]);
         ctx.lineDashOffset = -time * 14;
       }
@@ -276,6 +301,7 @@ export function drawVisit(
 
   if (editing) {
     const added = new Set(config.points.map((p) => p.id));
+    let enemySlot = 0, lootSlot = 0;
     for (const point of visitCandidates(scene, config)) {
       const enemy = point.kind === "enemy";
       const type = point.type;
@@ -298,7 +324,10 @@ export function drawVisit(
         ring(ctx, p, 13, color);
         ctx.setLineDash([]);
       }
-      mark(p, point.id, enemy, type === "random" ? point.kind : type, color, title);
+      const label = !quota ? title
+        : enemy ? "#" + (++enemySlot) + " " + (point.actor?.name || title)
+          : "M" + (++lootSlot) + " " + title;
+      mark(p, point.id, enemy, type === "random" ? point.kind : type, color, label);
     }
   } else if (run && state && player) {
     const vision = blind ? playerView(scene, state.player, state.rot) : undefined;
@@ -306,25 +335,43 @@ export function drawVisit(
       pickups = new Map<string, VisitEvent>(),
       recent = new Map<string, VisitEvent>(),
       plans = new Map((blind ? [] : state.navigation).map((n) => [n.id, n])),
+      pending = new Set<string>(),
+      joined = new Set<string>(),
       chasing = new Set(state.chasing),
       sweeping = new Set(state.sweeping),
       fighting = new Set(state.fighting);
     if (!blind) {
+      if (config.support) {
+        const senders = new Set<string>();
+        for (const e of run.events) {
+          if (e.time > time) break;
+          if (e.kind === "fight" && e.sourceId) joined.add(e.id);
+          if (e.kind !== "alert" || !e.sourceId || !e.origin) continue;
+          const elapsed = time - e.time;
+          if (elapsed < config.supportDelay && !plans.has(e.id) && !fighting.has(e.id)) pending.add(e.id);
+          if (elapsed + 1e-6 >= Math.min(1.2, Math.max(config.supportDelay, 0.45))) continue;
+          const radius = (config.supportRadius * cam.zoom) / scene.scale;
+          callLine(ctx, screen(e.origin), screen(e.target), radius, !senders.has(e.sourceId));
+          senders.add(e.sourceId);
+        }
+      }
       // A group may share a last contact. Draw the location only once.
-      const centers = new Map<string, { p: Pt; search: boolean }>();
+      const centers = new Map<string, { p: Pt; search: boolean; support: boolean }>();
       for (const actor of state.actors) {
         const nav = plans.get(actor.id);
         if (!nav) continue;
         const search = nav.phase === "search";
-        planLine(ctx, screen(actor), nav.path.map(screen), search, time);
-        if (!nav.lost && !search) continue;
+        const support = nav.supportFrom !== undefined;
+        const color = search ? sweep : support ? supportColor : chase;
+        planLine(ctx, screen(actor), nav.path.map(screen), search, time, color);
+        if (!nav.lost && !search && !support) continue;
         const p = screen(nav.last);
         const key = Math.round(p.x / 8) + "/" + Math.round(p.y / 8);
-        if (search || !centers.has(key)) centers.set(key, { p, search });
+        if (search || !centers.has(key)) centers.set(key, { p, search, support });
       }
       const r = (config.searchRadius * cam.zoom) / scene.scale;
-      for (const { p, search } of centers.values()) {
-        const color = search ? sweep : chase;
+      for (const { p, search, support } of centers.values()) {
+        const color = search ? sweep : support ? supportColor : chase;
         if (search && r > 7 && p.x + r >= 0 && p.y + r >= 0 && p.x - r <= width && p.y - r <= height) {
           ctx.save();
           ctx.beginPath();
@@ -346,7 +393,8 @@ export function drawVisit(
         ctx.fillStyle = color;
         ctx.fillRect(-1, -1, 2, 2);
         ctx.restore();
-        tag(p, en ? "Last contact" : "最后感知点", color, 6, 7);
+        const label = support ? (en ? "Call location" : "求援位置") : en ? "Last contact" : "最后感知点";
+        tag(p, label, color, 6, 7);
       }
     }
     const verbs = en
@@ -364,7 +412,8 @@ export function drawVisit(
           const p = screen(event.target);
           const kind = kinds.get(event.id);
           if (kind && visible(p)) {
-            mark(p, event.id, true, "out", "#bcd1db", enemyName(kind, en) + (en ? " · Defeated" : " · 已击败"));
+            const title = (numbered ? "#" + numbers.get(event.id) + " " : "") + enemyName(kind, en);
+            mark(p, event.id, true, "out", "#bcd1db", title + (en ? " · Defeated" : " · 已击败"));
           }
         } else if (event.kind in verbs) recent.set(event.id, event);
       }
@@ -414,19 +463,28 @@ export function drawVisit(
       const event = recent.get(actor.id);
       const p = screen(actor),
         color = enemyColor(kind);
+      const from = plans.get(actor.id)?.supportFrom;
       const accent = fighting.has(actor.id)
         ? fight
         : sweeping.has(actor.id)
           ? sweep
-          : chasing.has(actor.id)
-            ? chase
-            : undefined;
-      let title = enemyName(kind, en);
+          : from !== undefined || pending.has(actor.id)
+            ? supportColor
+            : chasing.has(actor.id)
+              ? chase
+              : undefined;
+      let title = quota && !blind && actor.name ? actor.name : enemyName(kind, en);
+      const compact = width < 570 && numbered;
+      if (numbered) title = "#" + numbers.get(actor.id) + (compact && accent ? "" : " " + title);
       if (accent === fight) {
         link(p, fight);
-        title += en ? " · In combat" : " · 交战";
+        if (joined.has(actor.id)) title += en ? " · Joined" : " · 支援参战";
+        else title += en ? " · In combat" : " · 交战";
       } else if (accent === sweep) {
         title += en ? " · Searching" : " · 搜寻中";
+      } else if (accent === supportColor) {
+        if (from !== undefined) title += (compact ? " → #" : en ? " · Helping #" : " · 支援 #") + numbers.get(from);
+        else title += en ? " · Alerted" : " · 收到求援";
       } else if (accent === chase) {
         title += plans.get(actor.id)?.lost
           ? en

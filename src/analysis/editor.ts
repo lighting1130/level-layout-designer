@@ -15,6 +15,7 @@ import { exportTab } from "./exports";
 import { fmt, panel, liveStats, statusNames, type Panel, type Tab } from "./panels";
 import { inks, type Analysis, type Pt, type Scene, type Tools } from "./types";
 import { example, pursuitExample, sampleViews, setEntryView, type EntryView } from "./sample";
+import { atlasExample } from "./atlas";
 
 interface Host extends Pick<Tools, "scene" | "title" | "level" | "en" | "images"> {
   view: Pt & { zoom: number };
@@ -39,18 +40,20 @@ function closest(p: Pt, a: Pt, b: Pt) {
   return { x: a.x + t * dx, y: a.y + t * dy };
 }
 
-export function openAnalysis(host: Host, demo = false, pursuit = false) {
+export function openAnalysis(host: Host, preset: Panel["demo"] | boolean = false) {
+  const demo = preset === true ? "arrivals" : preset || undefined;
   const { en } = host,
     tr = (a: string, b: string) => (en ? b : a);
-  const source = pursuit ? pursuitExample(en) : demo ? example(en) : host.scene;
-  const title = pursuit
-    ? tr("示例 · 追击与搜寻", "Sample · Pursuit")
-    : demo
-      ? tr("示例 · 到达厅", "Sample · Arrivals")
-      : host.title;
+  const samples = {
+    arrivals: { scene: example, title: tr("示例 · 到达厅", "Sample · Arrivals"), id: "analysis-sample" },
+    pursuit: { scene: pursuitExample, title: tr("示例 · 追击与搜寻", "Sample · Pursuit"), id: "analysis-pursuit" },
+    atlas: { scene: atlasExample, title: tr("图册示例 · T2 航站楼", "Atlas · T2 terminal"), id: "analysis-atlas" },
+  };
+  const source = demo ? samples[demo].scene(en) : host.scene;
+  const title = demo ? samples[demo].title : host.title;
   const level = demo ? 1 : host.level;
   const root = document.createElement("dialog");
-  root.id = pursuit ? "analysis-pursuit" : demo ? "analysis-sample" : "analysis-editor";
+  root.id = demo ? samples[demo].id : "analysis-editor";
   root.className = "an-editor";
   root.lang = en ? "en" : "zh-CN";
   root.setAttribute("aria-label", tr("关卡分析", "Level analysis"));
@@ -114,7 +117,7 @@ export function openAnalysis(host: Host, demo = false, pursuit = false) {
     actor = scene.data.actors[0]?.id ?? "",
     node = 0,
     query: Pt | undefined;
-  let tab: Tab = pursuit ? "visits" : "routes",
+  let tab: Tab = demo === "pursuit" || demo === "atlas" ? "visits" : "routes",
     mode = "",
     sample = 10,
     snap = false,
@@ -354,6 +357,13 @@ export function openAnalysis(host: Host, demo = false, pursuit = false) {
       });
     });
   }
+  function sampleOpener(id: "pursuit" | "atlas") {
+    if (document.getElementById(samples[id].id)) return;
+    return () => {
+      pause();
+      openAnalysis(host, id);
+    };
+  }
   function tools(): Panel {
     return {
       scene,
@@ -386,12 +396,9 @@ export function openAnalysis(host: Host, demo = false, pursuit = false) {
       },
       message: notify,
       showDemo: () => cmd("demo").click(),
-      showPursuit: pursuit
-        ? undefined
-        : () => {
-            pause();
-            openAnalysis(host, true, true);
-          },
+      demo,
+      showPursuit: sampleOpener("pursuit"),
+      showAtlas: sampleOpener("atlas"),
       draft: draft.length,
       finish,
       back,
@@ -408,7 +415,7 @@ export function openAnalysis(host: Host, demo = false, pursuit = false) {
     };
   }
   const entries: [EntryView, HTMLButtonElement][] = [];
-  if (demo && !pursuit) {
+  if (demo === "arrivals") {
     const bar = document.createElement("div");
     bar.className = "an-entries";
     bar.setAttribute("role", "group");
@@ -454,7 +461,7 @@ export function openAnalysis(host: Host, demo = false, pursuit = false) {
     const folds = Array.from(side.querySelectorAll("details")).map((a) => a.open);
     cmd("undo").disabled = !history.length;
     cmd("redo").disabled = !future.length;
-    if (demo) {
+    if (demo === "arrivals") {
       const { actors, routes, show } = scene.data;
       const visible = (id: string) => show.routes && routes.some((r) => r.id === id && r.visible);
       for (const [view, b] of entries) {
@@ -936,15 +943,15 @@ export function openAnalysis(host: Host, demo = false, pursuit = false) {
     const url = URL.createObjectURL(new Blob([JSON.stringify(project, null, 2)], { type: "application/json" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = pursuit ? "pursuit.json" : "arrivals.json";
+    a.download = demo + ".json";
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 3000);
   };
   cmd("close").onclick = leave;
-  cmd("demo").hidden = demo;
+  cmd("demo").hidden = !!demo;
   cmd("demo").onclick = () => {
     pause();
-    if (!demo) openAnalysis(host, true);
+    if (!demo) openAnalysis(host, "arrivals");
   };
   cmd("fit").onclick = fit;
   for (const k of ["minus", "plus"])
@@ -975,7 +982,7 @@ export function openAnalysis(host: Host, demo = false, pursuit = false) {
   };
   rate.value = "1";
   preview.checked = host.preview;
-  get(".an-tail").hidden = demo;
+  get(".an-tail").hidden = !!demo;
   root
     .querySelectorAll<HTMLButtonElement>("[data-tab]")
     .forEach((b) => (b.onclick = () => setTab(b.dataset.tab as Tab)));

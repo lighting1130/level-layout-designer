@@ -105,8 +105,35 @@ assert.ok(at(sweep, 5).score > at(sweep, 4).score);
 assert.ok(at(sweep, 10).score < 30);
 assert.equal(curve({ tracks: { sweep: span(0, 10) } }).calmSeconds, 0);
 assert.equal(at(curve({ tracks: { sweep: span(0, 8), fight: span(1, 5) } }), 2).reason, "fight");
+// A call alone doesn't raise pressure. Responders add one shared band while
+// travelling and checking the scene. Earlier samples stay unchanged.
+assert.deepEqual(quiet, curve({ tracks: { support: [] } }));
+assert.equal(curve({ events: [{ time: 0, kind: "alert" }] }).peak, quiet.peak);
+const incoming = curve({
+  tracks: { support: span(1, 5) },
+  events: [
+    { time: 0, kind: "alert" },
+    { time: 1, kind: "support" },
+    { time: 1, kind: "support" },
+  ],
+});
+assert.equal(at(incoming, 1).score, quiet.peak);
+assert.equal(at(incoming, 1).reason, "support");
+assert.ok(at(incoming, 4).score > 49 && incoming.peak <= 50);
+assert.ok(at(incoming, 10).score < 30);
+const withBackup = (kind) => curve({ tracks: { support: span(0, 5), [kind]: span(0, 3) } });
+assert.equal(at(withBackup("fight"), 0).score, 90);
+assert.equal(at(withBackup("fight"), 0).reason, "fight");
+assert.equal(at(withBackup("chase"), 0).score, 66);
+assert.equal(at(withBackup("chase"), 0).reason, "chase");
+assert.equal(at(withBackup("sweep"), 0).reason, "support");
+assert.equal(at(withBackup("sweep"), 0).score, 50);
 for (const en of [true, false]) {
   const labels = curveReasons(en);
+  assert.equal(labels.support, en ? "Responding" : "支援中");
+  assert.ok(labels.alert && labels.support);
+  assert.notEqual(labels.support, labels.fight);
+  assert.notEqual(labels.support, labels.alert);
   assert.notEqual(labels.sweep, labels.loot);
   assert.notEqual(labels.escape, labels.lost);
 }

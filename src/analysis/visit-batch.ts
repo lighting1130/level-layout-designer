@@ -22,6 +22,11 @@ export interface VisitSample {
   sweeps: number;
   sweepSeconds: number;
   reacquisitions: number;
+  alerts: number;
+  supports: number;
+  supportFights: number;
+  supportSeconds: number;
+  maxFighting: number;
   fights: number;
   fightSeconds: number;
   defeated: number;
@@ -35,6 +40,13 @@ export function summarize(run: VisitRun, stage: Stage, seed: number, threshold: 
   const end = run.at(run.duration);
   const first = run.events.find((e) => e.kind === "spot");
   const found = new Set(run.events.filter((e) => e.kind === "pickup").map((e) => e.id));
+  const fights = run.events.filter((e) => e.kind === "fight");
+  // A fight can overlap several others, or start exactly as one ends.
+  // Only entry frames can raise the concurrent count. Sample each once.
+  let maxFighting = 0;
+  for (const time of new Set(fights.map((e) => e.time))) {
+    maxFighting = Math.max(maxFighting, run.at(time).fighting.length);
+  }
   return {
     stage,
     seed,
@@ -50,7 +62,13 @@ export function summarize(run: VisitRun, stage: Stage, seed: number, threshold: 
     sweeps: run.events.filter((e) => e.kind === "sweep").length,
     sweepSeconds: run.tracks.sweep.reduce((total, s) => total + s.to - s.from, 0),
     reacquisitions: run.events.filter((e) => e.kind === "reacquire").length,
-    fights: run.events.filter((e) => e.kind === "fight").length,
+    alerts: run.events.filter((e) => e.kind === "alert").length,
+    supports: run.events.filter((e) => e.kind === "support").length,
+    supportFights: fights.filter((e) => e.sourceId !== undefined).length,
+    // simulateVisit coalesces intervals across all responders.
+    supportSeconds: (run.tracks.support ?? []).reduce((sum, s) => sum + (s.to - s.from), 0),
+    maxFighting,
+    fights: fights.length,
     fightSeconds: run.tracks.fight.reduce((total, s) => total + s.to - s.from, 0),
     defeated: run.events.filter((e) => e.kind === "defeat").length,
     hp: end.hp,
@@ -71,6 +89,8 @@ export function stats(samples: VisitSample[]) {
     rare: samples.filter((v) => v.rare > 0).length,
     down: samples.filter((s) => s.result === "down").length,
     fights: samples.reduce((sum, s) => sum + s.fights, 0) / samples.length,
+    supports: samples.reduce((sum, s) => sum + s.supports, 0) / samples.length,
+    supportFights: samples.reduce((sum, s) => sum + s.supportFights, 0) / samples.length,
     peak: samples.reduce((sum, s) => sum + s.curve.peak, 0) / samples.length,
     calm: samples.reduce((sum, s) => sum + s.curve.calmSeconds, 0) / samples.length,
   };

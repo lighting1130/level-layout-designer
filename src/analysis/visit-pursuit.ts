@@ -3,15 +3,15 @@ import type { Actor, Pt, Scene } from "./types";
 import type { VisitConfig, VisitNavigation } from "./visit-types";
 import { navigatorFor } from "./visit-navigation";
 
-type Change = "lost" | "sweep" | "reacquire" | "escape";
+type Change = "chase" | "lost" | "sweep" | "reacquire" | "escape";
 
 const pointAt = (p: Pt, angle: number, radius: number) => ({
   x: p.x + Math.cos(angle * radians) * radius,
   y: p.y + Math.sin(angle * radians) * radius,
 });
 
-// Owns only what one enemy sensed. While out of contact the caller supplies
-// no player coordinates. Published paths are replaced, never mutated, so a
+// Owns only a report and/or what one enemy sensed. While out of contact the
+// caller supplies no player coordinates. Paths are replaced, never mutated, so a
 // later turn cannot change a previous frame when scrubbing back.
 export class Pursuit {
   private last: Pt;
@@ -28,13 +28,16 @@ export class Pursuit {
   private memory: number;
   private searchSeconds: number;
   private readonly scale: number;
+  private investigating: boolean;
 
   constructor(
     private scene: Scene,
     config: VisitConfig,
     actor: Actor,
     initial: Pt,
+    readonly sourceId?: string,
   ) {
+    this.investigating = sourceId !== undefined;
     this.scale = scene.scale;
     this.nav = navigatorFor(scene);
     this.last = initial;
@@ -58,6 +61,7 @@ export class Pursuit {
       path: this.path,
       phase: this.sweepUntil === undefined ? "chase" : "search",
       lost: this.lost,
+      ...(this.investigating && { supportFrom: this.sourceId }),
     };
   }
 
@@ -125,20 +129,27 @@ export class Pursuit {
 
   update(actor: Actor, time: number, contact: Pt | undefined, emit: (kind: Change) => void): boolean {
     if (contact) {
-      const regained = this.lost;
-      if (regained) emit("reacquire");
+      const replan = this.investigating || this.lost;
+      if (this.investigating) emit("chase");
+      else if (this.lost) emit("reacquire");
+      this.investigating = false;
       this.lostAt = this.sweepUntil = this.pauseUntil = undefined;
       this.last = contact;
-      this.plan(actor, time, regained);
+      this.plan(actor, time, replan);
       return true;
     }
-    if (this.lostAt === undefined) {
+    if (this.investigating) {
+      // A report is a fixed destination, not prior contact. Reach it even
+      // when sweeping is disabled, and do not invent a loss or reacquisition.
+      if (!this.planned) this.plan(actor, time);
+      if (this.sweepUntil === undefined && this.path.length) return true;
+    } else if (this.lostAt === undefined) {
       this.lostAt = time;
       emit("lost");
       this.plan(actor, time, true);
     }
     if (this.sweepUntil === undefined) {
-      if (time < this.lostAt + this.memory) return true;
+      if (this.lostAt !== undefined && time < this.lostAt + this.memory) return true;
       if (this.searchSeconds <= 0) {
         emit("escape");
         return false;
@@ -171,7 +182,7 @@ export class Pursuit {
     if (this.pauseUntil !== undefined && this.pauseUntil > time) next = Math.min(next, this.pauseUntil);
     // Force a replay knot at each corner. Do not make the moving player's
     // standoff point a clock boundary: it can move again each tick.
-    if (this.path.length > 1 || (this.lost && this.path.length)) {
+    if (this.path.length > 1 || ((this.lost || this.investigating) && this.path.length)) {
       const delta = distance(actor, this.path[0]) / this.speed(actor);
       next = Math.min(next, time + Math.max(1e-7, delta));
     }
@@ -181,11 +192,11 @@ export class Pursuit {
   advance(actor: Actor, seconds: number): Actor {
     const point = this.path[0];
     if (!point) {
-      if (!this.lost) return actor;
+      if (!this.lost && !this.investigating) return actor;
       return { ...actor, rot: (actor.rot + seconds * 135) % 360 };
     }
     const length = distance(actor, point);
-    const standoff = this.path.length === 1 && !this.lost && !this.fallback ? 0.75 / this.scale : 0;
+    const standoff = this.path.length === 1 && !this.lost && !this.investigating && !this.fallback ? 0.75 / this.scale : 0;
     const travel = Math.min(this.speed(actor) * seconds, Math.max(0, length - standoff));
     const rot = length > 0 ? heading(actor, point) : actor.rot;
     if (length - travel < 1e-7 / this.scale) {

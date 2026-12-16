@@ -35,6 +35,15 @@ assert.deepEqual(
 );
 assert.deepEqual(custom.loads, { supplies: 0, medical: 6, parts: 100, valuable: 9.5, key: 0 });
 assert.deepEqual(sanitizeAnalysis({ visit: custom }).visit, custom);
+assert.deepEqual([base.support, base.supportRadius, base.supportDelay], [false, 22, 0.8]);
+const allied = normalizeVisit({ support: true, supportRadius: 12.5, supportDelay: 0 });
+assert.deepEqual([allied.support, allied.supportRadius, allied.supportDelay], [true, 12.5, 0]);
+assert.deepEqual(sanitizeAnalysis({ visit: allied }).visit, allied);
+const badSignal = normalizeVisit({ support: "false", supportRadius: -1, supportDelay: 23 });
+assert.deepEqual([badSignal.support, badSignal.supportRadius, badSignal.supportDelay], [false, 0, 10]);
+assert.equal(normalizeVisit({ supportRadius: Infinity }).supportRadius, 22);
+assert.equal(normalizeVisit({ supportRadius: 900 }).supportRadius, 100);
+assert.equal(normalizeVisit({ supportDelay: -3 }).supportDelay, 0);
 assert.equal(base.searchSeconds, 6);
 assert.equal(base.searchRadius, 4);
 const hunt = normalizeVisit({ searchSeconds: 55, searchRadius: -1 });
