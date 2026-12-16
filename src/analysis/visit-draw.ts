@@ -14,7 +14,9 @@ type Tag = Pt & { text: string; color: string; priority: number };
 const mint = "#62efc9",
   ink = "#0c1823",
   blue = "#86d8ff",
-  gold = "#ffcf6a";
+  gold = "#ffcf6a",
+  chase = "#ffb05c",
+  fight = "#ff7878";
 const tau = Math.PI * 2;
 const glyphs = {
   scavenger: "M-4 0L0 -4L4 0L0 4Z",
@@ -29,6 +31,7 @@ const glyphs = {
   valuable: "M0 -5L1.5 -1.5L5 0L1.5 1.5L0 5L-1.5 1.5L-5 0L-1.5 -1.5Z",
   key: "M0 -2A2.3 2.3 0 1 1 4.6 -2A2.3 2.3 0 1 1 0 -2M1 0L-4 5M-3 4L-4.5 2.5",
   taken: "M-4 0L-1 3L4 -3",
+  out: "M-4 -4L4 4M-4 4L4 -4",
   player: "M-6 -5L8 0L-6 5L-3 0Z",
 };
 type Glyph = keyof typeof glyphs;
@@ -106,6 +109,10 @@ export function drawVisit(
   const visible = (p: Pt) => p.x >= -20 && p.y >= -20 && p.x < width + 20 && p.y < height + 20;
   const reserved: Rect[] = [{ x: 0, y: 0, w: 250, h: 56 }],
     tags: Tag[] = [];
+  if (run && !editing) {
+    const w = width < 570 ? 152 : 274;
+    reserved.push({ x: width - w, y: 0, w, h: width < 570 ? 37 : 64 });
+  }
   const tag = (p: Pt, text: string, color: string, priority: number, r = 11) => {
     if (!visible(p)) return;
     if (r) reserved.push({ x: p.x - r, y: p.y - r, w: r * 2, h: r * 2 });
@@ -181,7 +188,8 @@ export function drawVisit(
     ctx.fillStyle = mint;
     ctx.fillRect(end.x - 2.5, end.y - 2.5, 5, 5);
     tag(start, en ? "Entry" : "进入", mint, 3);
-    tag(end, (en ? "End" : "终点") + (blind || editing ? "" : "  " + run.duration.toFixed(2) + "s"), mint, 4);
+    const completed = run.outcome === "complete" && !blind && !editing;
+    tag(end, (en ? "End" : "终点") + (completed ? "  " + run.duration.toFixed(2) + "s" : ""), mint, 4);
   }
 
   const mark = (
@@ -193,11 +201,20 @@ export function drawVisit(
     title: string,
     active = false,
     rot?: number,
+    accent?: string,
   ) => {
     if (!visible(p)) return;
     const highlighted = (focus && id === focus) || active;
     const r = enemy ? 9 : 8;
-    if (highlighted) ring(ctx, p, 14, "#ffffff");
+    if (accent) {
+      ctx.save();
+      if (accent === chase) {
+        ctx.setLineDash([5, 4]);
+        ctx.lineDashOffset = -time * 14;
+      }
+      ring(ctx, p, accent === fight ? 15 + Math.sin(time * tau * 2) : 14, accent);
+      ctx.restore();
+    } else if (highlighted) ring(ctx, p, 14, "#ffffff");
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.lineWidth = 2;
@@ -220,7 +237,7 @@ export function drawVisit(
       ctx.fill();
     }
     ctx.restore();
-    tag(p, title, color, highlighted ? 10 : enemy ? 5 : symbol === "taken" ? 0 : 2);
+    tag(p, title, accent ?? color, highlighted ? 10 : enemy ? 5 : symbol === "taken" ? 0 : 2);
   };
 
   if (editing) {
@@ -251,65 +268,109 @@ export function drawVisit(
     }
   } else if (run && state && player) {
     const vision = blind ? playerView(scene, state.player, state.rot) : undefined;
-    const seen = new Map<string, VisitEvent>(),
-      searches = new Map<string, VisitEvent>();
+    const searching = new Set<string>(),
+      pickups = new Map<string, VisitEvent>(),
+      recent = new Map<string, VisitEvent>(),
+      chasing = new Set(state.chasing),
+      fighting = new Set(state.fighting);
     const verbs = en
-      ? { spot: "Spotted", seen: "Seen", heard: "Heard" }
-      : { spot: "发现", seen: "被看见", heard: "被听见" };
+      ? { spot: "Spotted", seen: "Seen", heard: "Heard", escape: "Lost" }
+      : { spot: "发现", seen: "被看见", heard: "被听见", escape: "脱离追击" };
+    const kinds = new Map(run.roll.enemies.map((e) => [e.actor.id, e.kind]));
+    const down = state.hp <= 0 && run.outcome === "down";
     for (const event of run.events) {
       if (event.time > time + 1e-6) break;
-      if (event.kind === "loot") searches.set(event.id, event);
-      else if (!blind || event.kind === "spot") seen.set(event.id, event);
+      if (event.kind === "loot") searching.add(event.id);
+      else if (event.kind === "pickup") pickups.set(event.id, event);
+      else if (time - event.time < 1.2 && (!blind || event.kind === "spot")) {
+        if (event.kind === "defeat") {
+          // A defeated actor is no longer present in the playback frame.
+          const p = screen(event.target);
+          const kind = kinds.get(event.id);
+          if (kind && visible(p)) {
+            mark(p, event.id, true, "out", "#bcd1db", enemyName(kind, en) + (en ? " · Defeated" : " · 已击败"));
+          }
+        } else if (event.kind in verbs) recent.set(event.id, event);
+      }
     }
 
     const link = (to: Pt, color: string) => {
+      ctx.save();
       ctx.beginPath();
       ctx.moveTo(player.x, player.y);
       ctx.lineTo(to.x, to.y);
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = color === fight ? 2.6 : 1.6;
       ctx.strokeStyle = color;
-      ctx.setLineDash([3, 4]);
+      if (color === chase) {
+        ctx.setLineDash([7, 5]);
+        ctx.lineDashOffset = -time * 18;
+      } else if (color !== fight) ctx.setLineDash([3, 4]);
       ctx.stroke();
-      ctx.setLineDash([]);
+      ctx.restore();
     };
     for (const item of run.roll.items) {
       const p = screen(item);
-      const start = searches.get(item.id)?.time;
-      if (blind && start === undefined) continue;
-      const taken = start !== undefined && time >= start + config.search;
-      const color = taken ? "#a6b6be" : item.rare || item.kind === "key" ? gold : blue;
-      const searching = start !== undefined && !taken;
-      if (searching) link(p, blue);
-      const suffix = searching ? (en ? " · Searching" : " · 搜索中") : taken ? (en ? " · Taken" : " · 已搜") : "";
-      mark(p, item.id, false, taken ? "taken" : item.kind, color, item.name + suffix, searching);
-      if (searching && config.search > 0) ring(ctx, p, 14, blue, (time - start) / config.search);
+      if (!visible(p)) continue;
+      const pickup = pickups.get(item.id);
+      const current = !pickup && state.searchId === item.id;
+      if (blind && !current && !pickup && !searching.has(item.id)) continue;
+      const color = pickup ? "#a6b6be" : item.rare || item.kind === "key" ? gold : blue;
+      let title = item.name;
+      if (current) {
+        const paused = !state.searching;
+        if (!paused) link(p, blue);
+        title += paused ? (en ? " · Paused" : " · 暂停搜索") : en ? " · Searching" : " · 搜索中";
+      } else if (pickup) {
+        title += en ? " · Taken" : " · 已拾取";
+        if (pickup.delta) title += " +" + Number(pickup.delta.toFixed(2)) + "%";
+      }
+      mark(
+        p,
+        item.id,
+        false,
+        pickup ? "taken" : item.kind,
+        color,
+        title,
+        current || !!(pickup && time - pickup.time < 1),
+      );
+      if (current) ring(ctx, p, 14, state.searching ? blue : chase, state.searchProgress);
     }
-    const kinds = new Map(run.roll.enemies.map((e) => [e.actor.id, e.kind]));
     for (const actor of state.actors) {
       const kind = kinds.get(actor.id);
       if (!kind || (vision && !inSight(vision, actor))) continue;
-      const event = seen.get(actor.id);
+      const event = recent.get(actor.id);
       const p = screen(actor),
         color = enemyColor(kind);
-      let title = enemyName(kind, en),
-        active = false;
-      if (event && event.kind !== "loot" && time - event.time < 1.2) {
-        active = true;
-        link(p, event.kind === "heard" ? "#cfadff" : event.kind === "spot" ? mint : color);
+      const accent = fighting.has(actor.id) ? fight : chasing.has(actor.id) ? chase : undefined;
+      let title = enemyName(kind, en);
+      if (accent) {
+        link(p, accent);
+        title += accent === fight ? (en ? " · In combat" : " · 交战") : en ? " · Chasing" : " · 追击";
+      } else if (
+        event &&
+        (event.kind === "spot" || event.kind === "seen" || event.kind === "heard" || event.kind === "escape")
+      ) {
+        if (event.kind !== "escape") link(p, event.kind === "heard" ? "#cfadff" : event.kind === "spot" ? mint : color);
         title += " · " + verbs[event.kind] + " " + event.time.toFixed(2) + "s";
       }
-      mark(p, actor.id, true, kind, color, title, active, actor.rot);
+      mark(p, actor.id, true, kind, color, title, !!(accent || event), actor.rot, accent);
     }
-    ring(ctx, player, 11, mint);
+    const playerColor = down ? fight : mint;
+    ring(ctx, player, 11, playerColor);
     ctx.fillStyle = ink;
     ctx.fill();
     ctx.save();
     ctx.translate(player.x, player.y);
-    ctx.rotate((state.rot * tau) / 360);
-    ctx.fillStyle = mint;
-    ctx.fill(glyph("player"));
+    if (down) {
+      ctx.strokeStyle = playerColor;
+      ctx.stroke(glyph("out"));
+    } else {
+      ctx.rotate((state.rot * tau) / 360);
+      ctx.fillStyle = playerColor;
+      ctx.fill(glyph("player"));
+    }
     ctx.restore();
-    tag(player, time.toFixed(2) + "s", mint, 9, 12);
+    tag(player, (down ? (en ? "Down · " : "倒下 · ") : "") + time.toFixed(2) + "s", playerColor, down ? 12 : 9, 12);
   }
   labels(ctx, tags, reserved, width, height);
   ctx.restore();

@@ -1,4 +1,6 @@
 import "./visit.css";
+import "./visit-curve.css";
+import { curveReasons, renderCurve } from "./visit-curve";
 import type { Camera } from "../camera";
 import type { Panel } from "./panels";
 import type { Pt, Scene } from "./types";
@@ -72,7 +74,20 @@ function section(parent: HTMLElement, title: string) {
   return d;
 }
 const timeText = (n?: number) => (n === undefined ? "—" : n.toFixed(2) + " s");
-const eventColors = { spot: "#6be7cc", seen: "#ff8b7d", heard: "#c1a6ff", loot: "#ffcf6a" };
+const eventColors: Record<VisitEvent["kind"], string> = {
+  spot: "#6be7cc",
+  seen: "#ff8b7d",
+  heard: "#c1a6ff",
+  loot: "#ffcf6a",
+  pickup: "#91d5ff",
+  chase: "#ffb05c",
+  fight: "#ff7878",
+  escape: "#83eada",
+  defeat: "#95e99f",
+  down: "#ff868f",
+};
+const numberText = (n: number) => String(Number(n.toFixed(1)));
+const healthText = (n: number) => String(n > 0 ? Math.max(1, Math.round(n)) : 0);
 const enemyTypes: EnemyKind[] = ["scavenger", "scout", "guard", "elite"];
 const lootTypes: LootKind[] = ["supplies", "medical", "parts", "valuable", "key"];
 
@@ -91,10 +106,30 @@ export class VisitPanel {
   private cancelBatch?: () => void;
   private samples?: VisitSample[];
   private tr: (zh: string, en: string) => string;
-  constructor(private en: boolean) {
+  private updateCurve?: (time: number) => void;
+  private hud: HTMLElement;
+  private status: HTMLElement;
+  private hp: HTMLElement;
+  private load: HTMLElement;
+  private speed: HTMLElement;
+  private selecting = false;
+  reviewing = false;
+  constructor(
+    private en: boolean,
+    stage: HTMLElement,
+  ) {
     this.tr = (zh, eng) => (en ? eng : zh);
+    this.hud = el(stage, "div", "", "vr-hud");
+    this.hud.hidden = true;
+    this.status = el(this.hud, "b", "", "vr-status");
+    this.hp = el(this.hud, "span");
+    this.load = el(this.hud, "span");
+    this.speed = el(this.hud, "span");
   }
   leave() {
+    this.hud.hidden = true;
+    this.updateCurve = undefined;
+    this.reviewing = false;
     this.cancelBatch?.();
     this.cancelBatch = undefined;
     this.editing = false;
@@ -104,13 +139,17 @@ export class VisitPanel {
     this.report = this.curtain = undefined;
   }
   private label(e: VisitEvent) {
-    if (e.kind === "loot") {
+    if (e.kind === "loot" || e.kind === "pickup") {
       const item = this.run!.roll.items.find((i) => i.id === e.id)!;
-      return (item.rare ? "★ " : "") + item.name;
+      const extra =
+        e.kind === "pickup" && e.delta ? " +" + numberText(e.delta) + "% → " + numberText(e.weight!) + "%" : "";
+      return (item.rare ? "★ " : "") + item.name + extra;
     }
+    if (e.kind === "down") return this.tr("生命耗尽，行程中止", "Out of HP · run ended");
     const enemy = this.run!.roll.enemies.find((v) => v.actor.id === e.id)!;
     const name = enemyName(enemy.kind, this.en);
-    return enemy.actor.name && name !== enemy.actor.name ? name + " · " + enemy.actor.name : name;
+    const title = enemy.actor.name && name !== enemy.actor.name ? name + " · " + enemy.actor.name : name;
+    return e.kind === "defeat" && e.hp !== undefined ? title + " · " + healthText(e.hp) + " HP" : title;
   }
   private action(kind: VisitEvent["kind"]) {
     const tr = this.tr;
@@ -118,49 +157,76 @@ export class VisitPanel {
       spot: tr("你看见", "You see"),
       seen: tr("被看见", "Seen by"),
       heard: tr("被听见", "Heard by"),
-      loot: tr("搜到", "Found"),
+      loot: tr("搜索", "Search"),
+      pickup: tr("拾取", "Picked up"),
+      chase: tr("追击", "Pursuit"),
+      escape: tr("脱离", "Lost"),
+      fight: tr("交战", "Combat"),
+      defeat: tr("击败", "Defeated"),
+      down: tr("倒下", "Down"),
     }[kind];
   }
   draw(ctx: CanvasRenderingContext2D, cam: Camera, time: number, w: number, h: number, state: HTMLElement) {
     const { scene, run, config, editing, blind, tr } = this;
     if (!scene) return;
     drawVisit(ctx, cam, scene, config, run, time, this.en, editing, editing ? this.focus : "", w, h, blind);
+    this.hud.hidden = !run || editing;
     if (!run) return;
     if (editing) {
       state.textContent = tr("布点中", "Editing");
       return;
     }
-    const hidden = blind && time < run.duration;
-    if (!hidden) this.report?.style.setProperty("--vr-time", (time / run.duration) * 100 + "%");
+    const hidden = blind && !this.reviewing && time < run.duration;
+    if (!hidden) {
+      this.report?.style.setProperty("--vr-time", (time / run.duration) * 100 + "%");
+      this.updateCurve?.(time);
+    }
     if (this.report) this.report.hidden = hidden;
     if (this.curtain) this.curtain.hidden = !hidden;
     if (hidden) for (const entry of this.reveals) entry.row.hidden = entry.time > time;
-    let recent: VisitEvent | undefined;
     for (let i = 0; i < run.events.length; i++) {
       const e = run.events[i],
         active = e.time <= time && time - e.time < 0.9;
       this.buttons[i]?.classList.toggle("is-now", active);
-      if (active && (!blind || e.kind === "spot" || e.kind === "loot")) recent = e;
     }
-    const searching = run.events.some((e) => e.kind === "loot" && time >= e.time && time < e.time + config.search);
-    state.textContent = recent
-      ? this.action(recent.kind)
-      : searching
-        ? tr("搜索中", "Searching")
-        : time >= run.duration
-          ? tr("已走完", "Finished")
-          : tr("行进中", "Moving");
-    state.style.color = recent ? eventColors[recent.kind] : "#a7dace";
+    const f = run.at(time),
+      finished = time >= run.duration,
+      heavy = f.weight >= scene.data.profile.threshold;
+    const combat = f.fighting.length > 0,
+      chased = !blind && f.chasing.length > 0;
+    const label = finished
+      ? run.outcome === "down"
+        ? tr("已倒下", "Down")
+        : tr("已走完", "Finished")
+      : combat
+        ? tr("交战中", "Combat")
+        : f.searching
+          ? tr("搜索中", "Searching")
+          : chased
+            ? tr("被追击", "Chased")
+            : tr("行进中", "Moving");
+    state.textContent = label;
+    state.style.color = f.hp <= 0 || combat ? eventColors.fight : chased ? eventColors.chase : "#a7dace";
+    this.status.textContent = label + (combat && !finished && !blind ? " ×" + f.fighting.length : "");
+    this.status.style.color = state.style.color;
+    this.hp.textContent = healthText(f.hp) + " HP";
+    this.hp.style.color = f.hp <= 30 ? eventColors.fight : "#83eace";
+    this.hud.style.setProperty("--vr-hp", f.hp + "%");
+    this.load.textContent = (heavy ? tr("高负重 ", "Heavy ") : tr("负重 ", "Load ")) + numberText(f.weight) + "%";
+    this.load.style.color = heavy ? "#ffd37b" : "";
+    this.speed.textContent = numberText(combat || f.searching || finished ? 0 : f.speed) + " m/s";
+    this.hud.classList.toggle("vr-compact", w < 570);
   }
   key(parent: HTMLElement) {
     const tr = this.tr;
     parent.replaceChildren();
     for (const [color, label] of [
       ["#62efc9", tr("玩家", "Player")],
-      ["#ec7970", tr("圆标 · 敌人", "Enemy ○")],
+      [eventColors.chase, tr("追击", "Pursuit")],
+      [eventColors.fight, tr("交战", "Combat")],
       ["#86d8ff", tr("物资", "Loot")],
       ["#ffcf6a", tr("稀有 / 钥匙", "Rare / key")],
-      ["#a6b6be", tr("已搜", "Found")],
+      ["#a6b6be", tr("已拾取", "Taken")],
     ]) {
       const s = el(parent, "span");
       const i = el(s, "i");
@@ -209,8 +275,10 @@ export class VisitPanel {
       this.scene = scene;
       this.route = c.route;
       this.run = route && simulateVisit(scene, route, c, rollVisit(scene, c, en));
-      this.samples = undefined;
+      if (!this.selecting) this.samples = undefined;
+      this.reviewing = false;
     }
+    this.updateCurve = undefined;
     this.config = c;
     this.buttons = [];
     this.reveals = [];
@@ -278,6 +346,7 @@ export class VisitPanel {
     const quick = row(root);
     check(quick, tr("玩家视角", "Player view"), this.blind, (v) => {
       this.blind = v;
+      this.reviewing = false;
       this.editing = false;
       seek(0);
       setMode("");
@@ -357,7 +426,7 @@ export class VisitPanel {
       d.gait,
       (v) => commit((o) => (o.gait = v === "walk" ? "walk" : "run")),
     );
-    input(gait, tr("负重 %", "Load %"), d.weight, 0, 500, (n) => commit((o) => (o.weight = n)));
+    el(gait, "span", numberText(scene.speed) + " m/s", "an-help");
     help(
       rules,
       tr(
@@ -365,6 +434,7 @@ export class VisitPanel {
         "Movement and load are shared with Routes. Patrols start on entry. Searches use the same sound radius as movement.",
       ),
     );
+    this.encounters(root, t, c);
     if (!run || this.editing) return;
     const curtain = (this.curtain = el(root, "div", "", "vr-card"));
     el(curtain, "strong", tr("沿动线探索", "Explore the route"));
@@ -376,8 +446,11 @@ export class VisitPanel {
       ),
     );
     if (this.blind) {
+      const revealed = new Set<string>();
       for (const e of run.events) {
-        if (e.kind !== "spot" && e.kind !== "loot") continue;
+        if (e.kind === "spot") revealed.add(e.id);
+        if ((e.kind === "fight" || e.kind === "defeat") && !revealed.has(e.id)) continue;
+        if (!["spot", "loot", "pickup", "fight", "defeat", "down"].includes(e.kind)) continue;
         const line = el(
           curtain,
           "div",
@@ -392,8 +465,95 @@ export class VisitPanel {
     const report = (this.report = el(root, "div", "", "vr-report"));
     report.hidden = this.blind;
     curtain.hidden = !report.hidden;
-    this.results(report, run, seek);
-    this.compare(report, scene, c, run, names);
+    this.results(report, run, (time) => {
+      this.reviewing = true;
+      seek(time);
+    });
+    this.compare(report, scene, c, run, names, t);
+  }
+  private encounters(root: HTMLElement, t: Panel, c: VisitConfig) {
+    const { tr, en } = this;
+    const { commit, scene } = t;
+    const controls = el(root, "div", "", "vr-switches");
+    for (const [key, label] of [
+      ["combat", tr("交战", "Combat")],
+      ["pursuit", tr("追击", "Pursuit")],
+      ["dynamicLoad", tr("动态负重", "Auto load")],
+    ] as const) {
+      check(controls, label, c[key], (v) => commit((o) => (o.visit[key] = v))).dataset.visit = key;
+    }
+    const { weight, profile } = scene.data;
+    const settings = section(
+      root,
+      tr("遭遇与拾取", "Encounters") +
+        " · " +
+        tr("起始负重 ", "Start ") +
+        numberText(weight) +
+        "% / " +
+        tr("阈值 ", "Heavy ") +
+        numberText(profile.threshold) +
+        "%",
+    );
+    settings.dataset.visit = "settings";
+    const pair = row(settings);
+    input(
+      pair,
+      tr("基础交战 s", "Base fight s"),
+      c.fightSeconds,
+      0.1,
+      30,
+      (n) => commit((o) => (o.visit.fightSeconds = n)),
+      0.1,
+    ).dataset.visit = "fightSeconds";
+    input(
+      pair,
+      tr("失去目标后追击 s", "Pursuit memory s"),
+      c.chaseSeconds,
+      0.1,
+      30,
+      (n) => commit((o) => (o.visit.chaseSeconds = n)),
+      0.1,
+    ).dataset.visit = "chaseSeconds";
+    help(
+      settings,
+      tr(
+        "敌人发现动静后会追向最后感知的位置。交战时暂停移动和搜索，生命归零就结束本局。",
+        "Enemies pursue the last known position. Combat pauses movement and searching. At 0 HP the run ends.",
+      ),
+    );
+    const starting = row(settings);
+    input(starting, tr("起始负重 %", "Start load %"), weight, 0, 500, (n) =>
+      commit((o) => (o.weight = n)),
+    ).dataset.visit = "weight";
+    const near = Math.max(0, Math.ceil(profile.threshold) - 5);
+    btn(starting, tr("试跑 ", "Try ") + near + "%", () => commit((o) => (o.weight = near))).dataset.visit = "threshold";
+    help(
+      settings,
+      tr(
+        "拾取后按下列数值累加负重。达到阈值时切换为高负重移速和声音范围。",
+        "Each pickup adds the points below. Reaching the load threshold changes speed and noise.",
+      ),
+    );
+    const top = row(settings),
+      bottom = row(settings);
+    lootTypes.forEach((type, index) => {
+      input(
+        index < 3 ? top : bottom,
+        lootName(type, en) + " %",
+        c.loads[type],
+        0,
+        100,
+        (n) => commit((o) => (o.visit.loads[type] = n)),
+        0.1,
+      ).dataset.visit = "load-" + type;
+    });
+    const defaults = normalizeVisit();
+    btn(settings, tr("恢复遭遇与拾取默认值", "Reset encounter defaults"), () =>
+      commit((o) => {
+        const { combat, pursuit, dynamicLoad, loads, chaseSeconds, fightSeconds } = defaults;
+        Object.assign(o.visit, { combat, pursuit, dynamicLoad, loads, chaseSeconds, fightSeconds });
+      }),
+    );
   }
   private points(root: HTMLElement, t: Panel, c: VisitConfig) {
     const { tr, en } = this;
@@ -464,7 +624,18 @@ export class VisitPanel {
   }
   private results(parent: HTMLElement, run: VisitRun, seek: (time: number) => void) {
     const { tr, config: c } = this;
-    const summary = summarize(run, c.stage, c.seed);
+    const summary = summarize(run, c.stage, c.seed, this.scene!.data.profile.threshold);
+    const outcome = el(parent, "div", "", "vr-result");
+    const down = summary.result === "down";
+    el(outcome, "strong", down ? tr("倒下", "Down") : tr("走完", "Complete"), down ? "vr-failed" : "");
+    el(outcome, "span", tr("击败 ", "Defeated ") + summary.defeated);
+    el(outcome, "span", healthText(summary.hp) + " HP");
+    el(
+      outcome,
+      "span",
+      tr("负重 ", "Load ") + numberText(this.scene!.data.weight) + " → " + numberText(summary.load) + "%",
+    );
+    this.updateCurve = renderCurve(parent, run, summary.curve, this.en, seek, c);
     const spot = run.events.find((e) => e.kind === "spot");
     const card = el(parent, "div", "", "vr-card");
     const top = el(card, "div", "", "vr-stat");
@@ -483,15 +654,15 @@ export class VisitPanel {
     const spots = run.events.filter((e) => e.kind === "spot").length;
     help(
       card,
-      (c.area ? tr("首次入区", "First pass") : tr("全程", "Route")) +
+      (down ? tr("已走", "Covered") : c.area ? tr("首次入区", "First pass") : tr("全程", "Route")) +
         " " +
-        (run.endM - run.startM).toFixed(1) +
+        summary.metres.toFixed(1) +
         " m · " +
         tr("看到 ", "Saw ") +
         spots +
         tr(" 名敌人", spots === 1 ? " enemy" : " enemies") +
         " · " +
-        tr("搜到 ", "Found ") +
+        tr("拾取 ", "Picked up ") +
         summary.items +
         tr(" 件", summary.items === 1 ? " item" : " items"),
     );
@@ -501,9 +672,11 @@ export class VisitPanel {
       seen: tr("被看见", "Seen"),
       heard: tr("被听见", "Heard"),
       loot: tr("搜索中", "Search"),
+      fight: tr("交战中", "Combat"),
+      chase: tr("被追击", "Chased"),
     };
     const percent = (v: number) => (v / run.duration) * 100 + "%";
-    for (const kind of ["spot", "seen", "heard", "loot"] as const) {
+    for (const kind of ["spot", "seen", "heard", "chase", "fight", "loot"] as const) {
       const line = el(timeline, "div", "", "vr-track");
       const spans = run.tracks[kind];
       const total = spans.reduce((sum, s) => sum + s.to - s.from, 0);
@@ -558,7 +731,7 @@ export class VisitPanel {
         items.length +
         tr(" 物资", " items"),
     );
-    const encountered = new Set(run.events.filter((e) => e.kind === "spot" || e.kind === "loot").map((e) => e.id));
+    const encountered = new Set(run.events.filter((e) => e.kind === "spot" || e.kind === "pickup").map((e) => e.id));
     const list = el(roster, "div", "", "vr-list");
     function badge(label: string, color: string, met: boolean) {
       const n = el(list, "span", label + (met ? " ✓" : ""));
@@ -569,19 +742,27 @@ export class VisitPanel {
     help(
       roster,
       tr(
-        "✓ 表示本次已目击或搜到。时间按入区或起点计，搜索记录标记开始时间。采样间隔约 ",
+        "✓ 表示已目击或已拾取。时间按入区或起点计。搜索中断后会续搜，拾取时才计入背包。采样间隔约 ",
         "✓ means spotted or found. Timing starts on entry or at route start. Loot times mark search start. Sampling ≈ ",
       ) + timeText(run.step),
     );
     comparison.dataset.visit = "comparison";
   }
-  private compare(parent: HTMLElement, scene: Scene, c: VisitConfig, run: VisitRun, names: Record<Stage, string>) {
+  private compare(
+    parent: HTMLElement,
+    scene: Scene,
+    c: VisitConfig,
+    run: VisitRun,
+    names: Record<Stage, string>,
+    t: Panel,
+  ) {
     const { tr, en } = this;
     const box = parent.querySelector<HTMLElement>(".vr-comparison")!;
     const draw = (rows: VisitSample[]) => {
       box.replaceChildren();
       const head = row(box);
-      el(head, "strong", tr("各档 20 局", "20 runs per stage"));
+      el(head, "strong", tr("各档 20 局", "20 per stage"));
+      btn(head, tr("曲线 CSV", "Curves CSV"), () => saveSamples(rows, en, names, true)).dataset.visit = "curves-csv";
       btn(head, tr("导出 CSV", "Save CSV"), () => saveSamples(rows, en, names)).dataset.visit = "csv";
       const table = el(box, "table");
       const header = table.createTHead().insertRow();
@@ -601,13 +782,67 @@ export class VisitPanel {
         for (const value of [names[stage], timeText(median), String(missed), items.toFixed(1), String(rare)])
           el(r, "td", value);
       }
+      const outcomes = el(box, "table");
+      const cols = outcomes.createTHead().insertRow();
+      for (const title of [
+        tr("阶段", "Stage"),
+        tr("交战/局", "Fights"),
+        tr("倒下", "Down"),
+        tr("平均峰值", "Peak"),
+        tr("放松/局", "Calm"),
+      ])
+        el(cols, "th", title);
+      const lines = outcomes.createTBody();
+      for (const stage of stages) {
+        const { down, fights, peak, calm } = stats(rows.filter((s) => s.stage === stage));
+        const line = lines.insertRow();
+        if (stage === c.stage) line.className = "vr-current";
+        for (const v of [names[stage], fights.toFixed(1), String(down), peak.toFixed(1), calm.toFixed(1) + " s"])
+          el(line, "td", v);
+      }
       help(
         box,
         tr(
-          "同一组种子。首见只统计看到敌人的局。未见和稀有按局计，物资按每局平均搜到的件数计。",
-          "Same seeds. Median excludes runs without sightings. None and Rare count runs. Items is the mean found per run.",
+          "未见、稀有和倒下按局数统计。首见中位只计目击局，放松为每局低于 30 分的平均时长。",
+          "None, Rare and Down count runs. Median excludes runs with no sighting. Calm is the mean time below 30.",
         ),
       );
+      const swap = row(box);
+      const match = rows.findIndex((r) => r.stage === c.stage && r.seed === c.seed);
+      const list = select(
+        swap,
+        tr("逐局查看", "Review a run"),
+        rows.map((r, i) => [
+          String(i),
+          names[r.stage] +
+            " #" +
+            r.seed +
+            " · " +
+            tr("峰值 ", "Peak ") +
+            Math.round(r.curve.peak) +
+            (r.result === "down" ? tr(" · 倒下", " · Down") : ""),
+        ]),
+        String(Math.max(0, match)),
+        () => {},
+      );
+      list.dataset.visit = "replay-select";
+      btn(swap, tr("看本局", "View run"), () => {
+        const entry = rows[Number(list.value)];
+        this.selecting = true;
+        try {
+          if (entry.seed !== c.seed || entry.stage !== c.stage)
+            t.commit((d) => {
+              d.visit.stage = entry.stage;
+              d.visit.seed = entry.seed;
+            });
+          this.reviewing = true;
+          if (this.report) this.report.hidden = false;
+          if (this.curtain) this.curtain.hidden = true;
+          this.report?.querySelector(".vr-curve")?.scrollIntoView({ block: "nearest" });
+        } finally {
+          this.selecting = false;
+        }
+      }).dataset.visit = "replay";
     };
     if (this.samples) {
       draw(this.samples);
@@ -628,10 +863,23 @@ export class VisitPanel {
   }
 }
 
-function saveSamples(rows: VisitSample[], en: boolean, names: Record<Stage, string>) {
+function saveSamples(rows: VisitSample[], en: boolean, names: Record<Stage, string>, curves = false) {
+  if (curves) {
+    const reasons = curveReasons(en);
+    const labels = en ? "Stage,Seed,Time (s),Tension (0-100),Driver" : "阶段,种子,时间秒,紧张度（0至100）,影响因素";
+    downloadCSV("poi-curves-" + rows[0].seed, [
+      labels,
+      ...rows.flatMap((r) =>
+        r.curve.points.map((p) =>
+          [names[r.stage], r.seed, p.time.toFixed(4), p.score.toFixed(2), reasons[p.reason]].join(","),
+        ),
+      ),
+    ]);
+    return;
+  }
   const title = en
-    ? "Stage,Seed,First sight (s),Enemy,Heard (s),Seen (s),Loot,Rare,Duration (s)"
-    : "阶段,种子,首次目击秒,首次目击类型,被听见秒,被看见秒,搜到件数,其中稀有,总秒数";
+    ? "Stage,Seed,First sight (s),Enemy,Heard (s),Seen (s),Loot,Rare,Duration (s),Distance (m),Outcome,Chases,Fights,Combat (s),Defeated,End HP,End load %,Peak,Peak (s),Mean tension,Calm (s)"
+    : "阶段,种子,首次目击秒,首次目击类型,被听见秒,被看见秒,拾取件数,其中稀有,总秒数,已走米数,结果,追击次数,交战次数,交战秒数,击败数量,剩余生命,最终负重百分比,紧张峰值,峰值秒,平均紧张度,放松秒数";
   const data = rows.map((r) =>
     [
       names[r.stage],
@@ -643,13 +891,26 @@ function saveSamples(rows: VisitSample[], en: boolean, names: Record<Stage, stri
       r.items,
       r.rare,
       r.duration.toFixed(2),
+      r.metres.toFixed(2),
+      en ? r.result : r.result === "down" ? "倒下" : "走完",
+      r.chases,
+      r.fights,
+      r.fightSeconds.toFixed(2),
+      r.defeated,
+      r.hp.toFixed(2),
+      r.load.toFixed(2),
+      r.curve.peak.toFixed(2),
+      r.curve.peakTime.toFixed(2),
+      r.curve.average.toFixed(2),
+      r.curve.calmSeconds.toFixed(2),
     ].join(","),
   );
+  downloadCSV("poi-runs-" + rows[0].seed, [title, ...data]);
+}
+function downloadCSV(name: string, lines: string[]) {
   const link = document.createElement("a");
-  link.download = "poi-runs-" + rows[0].seed + ".csv";
-  link.href = URL.createObjectURL(
-    new Blob(["\ufeff" + [title, ...data].join("\r\n")], { type: "text/csv;charset=utf-8" }),
-  );
+  link.download = name + ".csv";
+  link.href = URL.createObjectURL(new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 3000);
 }

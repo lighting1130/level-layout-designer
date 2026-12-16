@@ -1,9 +1,10 @@
-import { actorsAt } from "./engine";
-import { distance, floorCast, heading, mix, viewFor, visible, type View } from "./geometry";
+import { encounterClock } from "./visit-encounters";
+import { motion } from "./model";
+import { distance, floorCast, heading, mix, relative, viewFor, type View } from "./geometry";
 import { box, inside } from "./poi-math";
 import type { Region } from "./poi-data";
 import type { Pt, Route, Scene } from "./types";
-import type { VisitConfig, VisitEvent, VisitLoot, VisitRoll, VisitRun } from "./visit-types";
+import type { VisitBand, VisitConfig, VisitEvent, VisitFrame, VisitLoot, VisitRoll, VisitRun } from "./visit-types";
 
 interface Leg {
   a: Pt;
@@ -100,145 +101,204 @@ export function playerView(scene: Scene, player: Pt, rot: number): View {
   });
 }
 
-interface Phase {
-  offset: number;
-  start: number;
-  end: number;
-  a: Pt;
-  b: Pt;
+interface Stop {
+  point: Pt;
+  metres: number;
   rot: number;
-  searching: boolean;
+  item?: VisitLoot;
 }
 
-export function simulateVisit(scene: Scene, route: Route, config: VisitConfig, roll: VisitRoll): VisitRun | undefined {
-  const { scale, speed, data } = scene;
-  const area = config.area ? data.poi.regions.find((r) => r.id === config.area) : undefined;
-  if ((config.area && !area) || !(scale > 0 && speed > 0)) return;
-  const { legs, startM, endM } = firstPass(route, scale, area);
-  if (!legs.length) return;
-
-  const events: VisitEvent[] = [],
-    phases: Phase[] = [];
-  const remaining = new Set(roll.items.filter((item) => !area || inside(area, item)));
-  let duration = 0,
-    offset = startM;
-  // Static pickups determine the clock in advance. Playback and perception
-  // then share one time base, including patrol motion during every search.
+// Only geometry is precomputed. Delays and load changes can shift every
+// subsequent search, patrol position and encounter.
+function plan(scene: Scene, legs: Leg[], startM: number, items: VisitLoot[], radius: number) {
+  const remaining = new Set(items);
+  const stops: Stop[] = [];
+  let offset = startM;
   for (const leg of legs) {
     const hits: { item: VisitLoot; fraction: number }[] = [];
     for (const item of remaining) {
-      const fraction = reachable(scene, leg, item, config.radius / scale);
+      const fraction = reachable(scene, leg, item, radius / scene.scale);
       if (fraction !== undefined) {
         hits.push({ item, fraction });
         remaining.delete(item);
       }
     }
     const rot = heading(leg.a, leg.b);
-    let from = 0;
-    const moveTo = (to: number) => {
-      const a = mix(leg.a, leg.b, from),
-        b = mix(leg.a, leg.b, to);
-      const end = duration + ((to - from) * leg.length) / speed;
-      if (end > duration) phases.push({ offset, start: duration, end, a, b, rot, searching: false });
-      offset += (to - from) * leg.length;
-      duration = end;
-      from = to;
-      return b;
-    };
     for (const { item, fraction } of hits.sort((a, b) => a.fraction - b.fraction)) {
-      const point = moveTo(fraction);
-      events.push({ kind: "loot", time: duration, point, target: { x: item.x, y: item.y }, id: item.id });
-      if (config.search > 0) {
-        const end = duration + config.search;
-        phases.push({ offset, start: duration, end, a: point, b: point, rot, searching: true });
-        duration = end;
-      }
+      stops.push({ point: mix(leg.a, leg.b, fraction), metres: offset + fraction * leg.length, rot, item });
     }
-    moveTo(1);
+    offset += leg.length;
+    stops.push({ point: leg.b, metres: offset, rot });
   }
-  if (!phases.length || !Number.isFinite(duration)) return;
+  return stops;
+}
 
-  const simulation: Scene = { ...scene, data: { ...data, actors: roll.enemies.map((e) => e.actor) } };
-  function frame(time: number) {
-    time = Math.min(duration, Math.max(0, time));
-    let lo = 0,
-      hi = phases.length;
-    while (lo + 1 < hi) {
-      const mid = (lo + hi) >> 1;
-      if (phases[mid].start <= time) lo = mid;
-      else hi = mid;
-    }
-    const { a, b, rot, start, end, searching, offset } = phases[lo];
-    const player = mix(a, b, (time - start) / (end - start));
-    const metres = time === duration ? endM : offset + (searching ? 0 : (time - start) * speed);
-    return { player, rot, metres, actors: actorsAt(simulation, time), searching: searching && time < end };
+interface Sample extends VisitFrame {
+  time: number;
+}
+
+// A replay never advances RNG or simulation state. Continuous quantities
+// interpolate between knots. Discrete outcomes take effect at the knot.
+function replay(samples: Sample[], time: number, searchSeconds: number): VisitFrame {
+  let lo = 0,
+    hi = samples.length;
+  while (lo + 1 < hi) {
+    const m = (lo + hi) >> 1;
+    if (samples[m].time <= time) lo = m;
+    else hi = m;
   }
-  const range = data.profile.playerRange;
-  const spotted = new Set<string>(),
-    seen = new Set<string>(),
-    heard = new Set<string>();
-  // Track the union of active intervals. Two enemies seeing the player at
-  // the same time count as one span. Searches have exact phase boundaries.
-  const tracks: VisitRun["tracks"] = { spot: [], seen: [], heard: [], loot: [] };
-  function append(kind: VisitEvent["kind"], from: number, to: number) {
+  const a = samples[lo],
+    b = samples[lo + 1];
+  if (!b || time <= a.time) return a;
+  const f = (time - a.time) / (b.time - a.time);
+  const actors = a.actors.map((actor, i) => {
+    const next = b.actors[i]?.id === actor.id ? b.actors[i] : b.actors.find((v) => v.id === actor.id);
+    if (!next || actor === next) return actor;
+    return { ...actor, ...mix(actor, next, f), rot: actor.rot + relative(next.rot - actor.rot) * f };
+  });
+  return {
+    ...a,
+    actors,
+    player: mix(a.player, b.player, f),
+    metres: a.metres + (b.metres - a.metres) * f,
+    hp: a.hp + (b.hp - a.hp) * f,
+    searchProgress: a.searching ? Math.min(1, a.searchProgress + (time - a.time) / searchSeconds) : a.searchProgress,
+  };
+}
+
+export function simulateVisit(scene: Scene, route: Route, config: VisitConfig, roll: VisitRoll): VisitRun | undefined {
+  const { scale, data } = scene;
+  const area = config.area ? data.poi.regions.find((r) => r.id === config.area) : undefined;
+  if ((config.area && !area) || !(scale > 0 && scene.speed > 0)) return;
+  const { legs, startM, endM } = firstPass(route, scale, area);
+  if (!legs.length || !Number.isFinite(endM)) return;
+
+  const items = roll.items.filter((item) => !area || inside(area, item));
+  const stops = plan(scene, legs, startM, items, config.radius);
+  const events: VisitEvent[] = [],
+    samples: Sample[] = [];
+  const enemies = encounterClock(scene, config, roll, events);
+  const tracks: VisitRun["tracks"] = { spot: [], seen: [], heard: [], loot: [], chase: [], fight: [] };
+  function append(kind: VisitBand, from: number, to: number) {
     const list = tracks[kind],
       last = list[list.length - 1];
-    if (last && last.to === from) last.to = to;
-    else if (to > from) list.push({ from, to });
+    if (last?.to === from) last.to = to;
+    else list.push({ from, to });
   }
-  for (const phase of phases) if (phase.searching) append("loot", phase.start, phase.end);
-  function sample(time: number, until: number) {
-    let sight = false,
-      exposed = false,
-      audible = false;
-    const { player, rot, actors } = frame(time);
-    let view: View | undefined;
-    for (const enemy of actors) {
-      const { id, x, y } = enemy;
-      const d = distance(player, enemy) * scale;
-      if ((!sight || !spotted.has(id)) && d <= range) {
-        view ??= playerView(simulation, player, rot);
-        if (visible(view, enemy)) {
-          sight = true;
-          if (!spotted.has(id)) {
-            spotted.add(id);
-            events.push({ time, point: player, target: { x, y }, id, kind: "spot" });
-          }
-        }
-      }
-      if ((!exposed || !seen.has(id)) && d <= enemy.range && visible(viewFor(simulation, enemy), player)) {
-        exposed = true;
-        if (!seen.has(id)) {
-          seen.add(id);
-          events.push({ time, point: player, target: { x, y }, id, kind: "seen" });
-        }
-      }
-      const hearing = enemy.hearing * scene.radius;
-      if (hearing > 0 && d <= hearing) {
-        audible = true;
-        if (!heard.has(id)) {
-          heard.add(id);
-          events.push({ time, point: player, target: { x, y }, id, kind: "heard" });
-        }
+  let time = 0,
+    metres = startM,
+    player = legs[0].a,
+    index = 0,
+    hp = 100;
+  let weight = data.weight ?? 0,
+    speed = scene.speed,
+    radius = scene.radius;
+  const searchSeconds = config.search ?? 0;
+  let search: { item: VisitLoot; end: number } | undefined;
+  let walk: { a: Pt; start: number; metres: number; end: number } | undefined;
+
+  function collect(item: VisitLoot) {
+    const prev = weight;
+    if (config.dynamicLoad) {
+      weight = Math.min(500, weight + (config.loads?.[item.kind] ?? 0));
+      if (prev < data.profile.threshold && weight >= data.profile.threshold) {
+        ({ speed, radius } = motion({ ...data, weight }));
       }
     }
-    if (sight) append("spot", time, until);
-    if (exposed) append("seen", time, until);
-    if (audible) append("heard", time, until);
+    events.push({
+      kind: "pickup",
+      id: item.id,
+      time,
+      point: player,
+      target: { x: item.x, y: item.y },
+      delta: weight - prev,
+      weight,
+    });
+  }
+  function arrive() {
+    if (search && time >= search.end) {
+      collect(search.item);
+      search = undefined;
+    }
+    while (!search && index < stops.length && metres >= stops[index].metres) {
+      const { item } = stops[index++];
+      if (!item) continue;
+      events.push({ kind: "loot", time, id: item.id, point: player, target: { x: item.x, y: item.y } });
+      if (searchSeconds > 0) search = { item, end: time + searchSeconds };
+      else collect(item);
+    }
   }
 
-  // Aim for 20 Hz. Bound both long routes and dense rolls. Include phase
-  // transitions separately so turns and search starts are sampled immediately.
+  // 20 Hz target. Bound storage for dense maps and long routes. A fight
+  // always drains at least 8 HP/s, so at most 12.5 s can be spent fighting.
   const budget = Math.max(120, Math.min(3000, Math.floor(60000 / Math.max(1, roll.enemies.length))));
-  const count = Math.min(budget, Math.ceil(duration * 20));
-  const step = duration / count;
-  if (roll.enemies.length) {
-    const times = new Set([0, duration]);
-    for (let i = 1; i < count; i++) times.add(step * i);
-    if (phases.length <= budget) for (const phase of phases) times.add(phase.start);
-    const ordered = [...times].sort((a, b) => a - b);
-    ordered.forEach((t, i) => sample(t, ordered[i + 1] ?? duration));
-    events.sort((a, b) => a.time - b.time);
+  const heavySpeed = data.gait === "run" ? data.profile.heavyRun : data.profile.heavyWalk;
+  const minSpeed = config.dynamicLoad ? Math.min(speed, heavySpeed || speed) : speed;
+  const upper = (endM - startM) / minSpeed + (stops.length - legs.length) * searchSeconds + (config.combat ? 12.5 : 0);
+  const step = Math.max(0.05, upper / budget);
+  let tick = 1;
+  while (true) {
+    if (hp > 0 && !walk) arrive();
+    const finished = hp <= 0 || (!search && index >= stops.length);
+    const direction = stops[search ? index - 1 : index]?.rot ?? stops[stops.length - 1].rot;
+    const state = enemies.sample(time, player, direction, hp, radius, finished, (rot) =>
+      playerView(scene, player, rot),
+    );
+    const { actors, chasing, fighting, rot, drain } = state;
+    const searching = !!search && !drain && hp > 0;
+    samples.push({
+      time,
+      player,
+      rot,
+      metres,
+      actors,
+      searching,
+      searchId: search?.item.id,
+      searchProgress: search ? Math.max(0, Math.min(1, 1 - (search.end - time) / searchSeconds)) : 0,
+      chasing,
+      fighting,
+      hp,
+      weight,
+      speed,
+      radius,
+    });
+    if (finished) break;
+
+    const next = stops[index];
+    if (!drain && !search && !walk)
+      walk = { a: player, start: time, metres, end: time + (next.metres - metres) / speed };
+    const limit = drain ? time + hp / drain : search ? search.end : walk!.end;
+    while (tick * step <= time) tick++;
+    const until = Math.min(limit, state.boundary, actors.length ? tick * step : Infinity);
+    const dt = until - time;
+    if (!(dt > 0) || !Number.isFinite(dt)) return;
+    if (state.spot) append("spot", time, until);
+    if (state.seen) append("seen", time, until);
+    if (state.heard) append("heard", time, until);
+    if (chasing.length) append("chase", time, until);
+    if (drain) append("fight", time, until);
+    if (searching) append("loot", time, until);
+
+    enemies.advance(dt);
+    if (drain) {
+      hp = until === limit || hp - dt * drain < 1e-9 ? 0 : hp - dt * drain;
+      // Preserve partial search progress. Walking resumes with a fresh
+      // segment anchored at exactly the position the player stopped.
+      if (search) search.end += dt;
+      walk = undefined;
+    } else if (walk) {
+      if (until === walk.end) {
+        player = next.point;
+        metres = next.metres;
+        walk = undefined;
+      } else {
+        const elapsed = until - walk.start;
+        player = mix(walk.a, next.point, elapsed / (walk.end - walk.start));
+        metres = walk.metres + elapsed * speed;
+      }
+    }
+    time = until;
   }
-  return { route, roll, startM, endM, duration, events, tracks, step, at: frame };
+  const at = (t: number) => replay(samples, Math.max(0, Math.min(t, time)), searchSeconds);
+  return { route, roll, startM, endM, duration: time, events, tracks, outcome: hp > 0 ? "complete" : "down", step, at };
 }

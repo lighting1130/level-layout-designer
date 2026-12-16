@@ -78,7 +78,8 @@ const coordinate = (v: unknown): v is number => typeof v === "number" && Math.ab
 
 export function normalizeVisit(v?: unknown): VisitConfig {
   const o = record(v),
-    rules = record(o.rules);
+    rules = record(o.rules),
+    loads = record(o.loads);
   const rule = (stage: Stage): VisitRule => {
     const row = record(rules[stage]),
       d = defaults[stage];
@@ -111,6 +112,18 @@ export function normalizeVisit(v?: unknown): VisitConfig {
     existing: o.existing !== false,
     search: num(o.search, 1.5, 0, 60),
     radius: num(o.radius, 2, 0.1, 100),
+    combat: o.combat !== false,
+    pursuit: o.pursuit !== false,
+    dynamicLoad: o.dynamicLoad !== false,
+    chaseSeconds: num(o.chaseSeconds, 3, 0.1, 30),
+    fightSeconds: num(o.fightSeconds, 1.6, 0.1, 30),
+    loads: {
+      supplies: num(loads.supplies, 8),
+      medical: num(loads.medical, 6),
+      parts: num(loads.parts, 12),
+      valuable: num(loads.valuable, 10),
+      key: num(loads.key, 1),
+    },
     rules: { early: rule("early"), mid: rule("mid"), late: rule("late") },
     points,
   };

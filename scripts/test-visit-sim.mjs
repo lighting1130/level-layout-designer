@@ -63,7 +63,7 @@ near(normal.tracks.heard[0].to, 6.05);
 const overlapping = run(straight, [guard(10), guard(11, { id: "second" })]);
 assert.equal(overlapping.tracks.heard.length, 1);
 near(overlapping.tracks.heard[0].to, 6.55);
-assert.deepEqual(run(straight).tracks, { spot: [], seen: [], heard: [], loot: [] });
+assert.deepEqual(run(straight).tracks, { spot: [], seen: [], heard: [], loot: [], chase: [], fight: [] });
 for (const e of normal.events) assert.deepEqual(normal.at(e.time).player, e.point);
 
 // Entry/exit are measured in metres along the original route. Ignore the second visit.
@@ -92,7 +92,7 @@ assert.equal(run(path(p(0), p(3)), [], [], hall), undefined);
 // Adjacent searches stack. A second pass through an already searched item does not.
 const found = run(path(p(0), p(10), p(0)), [], [loot("a", 6.25), loot("b", 6.25)], hall, scaled);
 assert.deepEqual(
-  found.events.map((e) => [e.id, e.time]),
+  found.events.filter((e) => e.kind === "loot").map((e) => [e.id, e.time]),
   [
     ["a", 2],
     ["b", 4],
@@ -107,7 +107,7 @@ near(found.at(7).player.x, 7);
 near(run(straight, [], [loot("tiny", 1.523)], { radius: 0.001 }).events[0].time, 0.761);
 const endpoints = run(straight, [], [loot("start", 0), loot("end", 20)], { radius: 0 });
 assert.deepEqual(
-  endpoints.events.map((e) => e.time),
+  endpoints.events.filter((e) => e.kind === "loot").map((e) => e.time),
   [0, 12],
 );
 assert.equal(endpoints.at(14).searching, false);
@@ -152,7 +152,7 @@ const map = {
 };
 const paused = run(short, [moving], [loot("first", 2), loot("last", 3)], { radius: 0, search: 3 }, map);
 assert.deepEqual(
-  paused.events.map((e) => [e.kind, e.time]),
+  paused.events.filter((e) => e.kind !== "pickup").map((e) => [e.kind, e.time]),
   [
     ["loot", 1],
     ["spot", 2],

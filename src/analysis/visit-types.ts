@@ -23,6 +23,12 @@ export interface VisitConfig {
   existing: boolean;
   search: number;
   radius: number;
+  combat: boolean;
+  pursuit: boolean;
+  dynamicLoad: boolean;
+  chaseSeconds: number;
+  fightSeconds: number;
+  loads: Record<LootKind, number>;
 }
 export interface VisitEnemy {
   actor: Actor;
@@ -38,12 +44,31 @@ export interface VisitRoll {
   enemies: VisitEnemy[];
   items: VisitLoot[];
 }
+export type VisitBand = "spot" | "seen" | "heard" | "loot" | "chase" | "fight";
 export interface VisitEvent {
-  kind: "spot" | "seen" | "heard" | "loot";
+  kind: VisitBand | "pickup" | "escape" | "defeat" | "down";
+  weight?: number;
+  delta?: number;
+  hp?: number;
   time: number;
   point: Pt;
   target: Pt;
   id: string;
+}
+export interface VisitFrame {
+  player: Pt;
+  rot: number;
+  metres: number;
+  actors: Actor[];
+  searching: boolean;
+  searchId?: string;
+  searchProgress: number;
+  chasing: string[];
+  fighting: string[];
+  hp: number;
+  weight: number;
+  speed: number;
+  radius: number;
 }
 export interface VisitRun {
   route: Route;
@@ -52,7 +77,8 @@ export interface VisitRun {
   endM: number;
   duration: number;
   events: VisitEvent[];
-  tracks: Record<VisitEvent["kind"], { from: number; to: number }[]>;
+  tracks: Record<VisitBand, { from: number; to: number }[]>;
+  outcome: "complete" | "down";
   step: number;
-  at: (time: number) => { player: Pt; rot: number; metres: number; actors: Actor[]; searching: boolean };
+  at: (time: number) => VisitFrame;
 }

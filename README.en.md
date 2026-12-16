@@ -106,22 +106,26 @@ Green shows the player's view, blue-gray marks occluded angles and red shows ene
 
 How long do you have before the first encounter? Can anyone see you while you search? Open **Sample → POI runs**, select **East view** and keep seed `55` and **Full route**. Switch stages to compare the first enemy you see.
 
-| Stage | First sight | Enemy |
-| --- | ---: | --- |
-| Early | 5.00 s | Scavenger |
-| Mid | 2.83 s | Guard |
-| Late | 0.00 s | Goldcrest captain |
+| Stage | First sight | Enemy | Outcome | Peak tension |
+| --- | ---: | --- | --- | ---: |
+| Early | 5.00 s | Scavenger | Finished in 15.17 s | 70 |
+| Mid | 1.40 s | Guard | Finished in 16.77 s | 86 |
+| Late | 0.00 s | Goldcrest captain | Down at 4.05 s | 100 |
 
-Check **Player view** and press **Play** to reveal enemies as they enter your line of sight. After the run, click an event or a colored bar. Compare the search intervals with the times enemies could see or hear you. Choose **New run** to change the seed, or enter a previous seed to replay it.
+Check **Player view** and press **Play** to reveal enemies as they enter your line of sight. After the run, click **Peak** or drag across **Tension & relief** to review any moment. The chart estimates tension from the events in this run. Scores below 30 count as calm, and scores of 70 or higher count as tense.
 
-![South entry at mid stage with timed visibility, hearing and search intervals](docs/images/visits-en.png)
+**Try an interrupted search.** Choose **South view**, **Mid**, seed `55` and a starting load of 0%. The player starts searching for a soda at 0.73 s. Combat interrupts the search at 1.00 s. It resumes at 2.20 s and the soda goes into the pack at 3.43 s. Choose **New run** for a fresh roll or use the same seed and settings to replay it.
+
+![Combat interrupts a search at the south entrance while the tension chart tracks the replay](docs/images/visits-en.png)
+
+Toggle **Combat**, **Pursuit** and **Auto load** independently. In **Encounters**, choose **Try 70%**. Collecting the first supply brings the load to 78%, dropping run speed from 6 to 3.6 m/s. Turn off **Auto load** to compare travel time and later encounters.
 
 On your own map, open **Analysis → POI runs**.
 
 1. Select a route. If you select a POI, the clock starts on first entry and stops on first exit.
 2. Use **Edit spawns** to place enemies and loot. Choose a type or leave it random. Enabled map enemies and existing loot also participate by default.
 3. Use **Stage rules** to tune spawn chances, captain share, rare loot and time spent searching. You choose the stage manually. The default odds are examples for playtesting.
-4. Click **Compare stages** to run the same 20 seeds at each stage. Compare median time to first sight, runs without sightings and average items found. **Save CSV** gives you every seed and result.
+4. Click **Compare stages** to run the same 20 seeds at each stage. Compare losses, fights per run, mean peak tension and time spent calm. Pick a row in the list and click **View run** to review its map and curve.
 
 ### Patrols, points of interest and layers
 
@@ -148,7 +152,9 @@ The browser attempts to save locally. Press `Ctrl+S` to download a backup before
 | --- | --- | --- |
 | A project you can edit | **Save JSON** on the drawing canvas or in Analysis | All floors, legends, reference images, notes and per-floor analysis in one JSON file |
 | Floor plans | **Export image** on the drawing canvas | Current floor PNG, ZIP of individual PNGs or a tall composite |
-| 60 runs across three stages | Analysis → POI runs → Compare stages → Save CSV | Seed, first enemy, sight and hearing times, items found and total time |
+| Single run chart | POI runs → Tension & relief → ↓ SVG | Tension curve with pursuit, combat and search intervals |
+| 60 runs across three stages | POI runs → Compare stages → Save CSV | Per-run encounters, pickups, HP, load, peak tension, time spent calm and outcome |
+| All curve samples | POI runs → Compare stages → Curves CSV | Stage, seed, elapsed time, tension and main influence for each sample |
 | A report with route statistics | Analysis → Export → PDF report | Image-based PDF of the current floor |
 | Selectable text and vector lines | Analysis → Export → Print · vector PDF | Choose Save as PDF in the print dialog |
 | Clickable routes and layer switches | Analysis → Export → Offline HTML | A self-contained, read-only viewer |
