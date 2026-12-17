@@ -3,6 +3,7 @@ import { drawIconAt, isBuiltinIcon } from "../icons";
 import { visible as inSight } from "./geometry";
 import { playerView } from "./visit-sim";
 import { atDistance } from "./engine";
+import { atlasPoint } from "./atlas";
 import { box, dist, qualityOf } from "./poi-math";
 import type { Pt, Scene } from "./types";
 import { enemyColor, enemyName, lootName, visitCandidates } from "./visit-rules";
@@ -217,15 +218,17 @@ export function drawVisit(
     const start = at(startM),
       end = at(endM);
     // Clip by cumulative distance so repeated passes through the same room stay distinct.
-    const line = (to: number, color: string, thickness: number, dash: number[]) => {
+    const line = (to: number, color: string, thickness: number, dash: number[], from = startM) => {
+      if (to <= from) return;
       let m = 0;
+      const head = from === startM ? start : at(from);
       ctx.beginPath();
-      ctx.moveTo(start.x, start.y);
+      ctx.moveTo(head.x, head.y);
       for (let i = 1; i < route.points.length; i++) {
         const p = route.points[i];
         m += scene.scale * dist(route.points[i - 1], p);
         if (m >= to) break;
-        if (m > startM) {
+        if (m > from) {
           const q = screen(p);
           ctx.lineTo(q.x, q.y);
         }
@@ -238,19 +241,61 @@ export function drawVisit(
       ctx.stroke();
       ctx.setLineDash([]);
     };
-    line(endM, "rgba(7,22,33,0.87)", 6, []);
-    line(endM, "#a9c8d8", 2.5, [6, 6]);
-    if (state.metres > startM) line(state.metres, mint, 3.5, []);
-    for (const p of [start, end]) {
-      ring(ctx, p, 6, mint);
-      ctx.fillStyle = ink;
-      ctx.fill();
+    const j = run.journey;
+    if (j && !editing) {
+      const path = j.ingress.points;
+      const desk = path.slice(1).reduce((m, point, i) => m + dist(path[i], point) * scene.scale, 0);
+      const beforeDecision = blind && j.choice === "A" && time < (j.miss ?? j.take ?? Infinity);
+      const choice = beforeDecision ? "A" : j.actual;
+      const color = choice === "A" ? gold : blue;
+      // Until the pickup window closes, a blind run shows the same path to A
+      // whether or not an interruption will eventually force a diversion.
+      const planned = beforeDecision ? desk + dist(atlasPoint.Q, atlasPoint.A) * scene.scale : endM;
+      line(planned, "rgba(7,22,33,0.87)", 6, []);
+      line(desk, "#a9c8d8", 2.5, [6, 6]);
+      if (state.metres > startM) line(state.metres, mint, 3.5, []);
+      line(planned, color, 2.4, [7, 5], Math.max(desk, state.metres));
+      const marker = (key: keyof typeof atlasPoint, label: string, color: string, active = true) => {
+        const p = screen(atlasPoint[key]);
+        if (!visible(p)) return;
+        ctx.save();
+        ctx.fillStyle = ink;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(p.x - 8, p.y - 8, 16, 16, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = "bold 11px system-ui";
+        ctx.fillStyle = color;
+        ctx.fillText(key, p.x, p.y + 0.5);
+        ctx.restore();
+        const text = width < 570 ? key : key + " · " + label;
+        tag(p, active ? text : "", color, 6);
+      };
+      marker("Q", en ? "Desk" : "服务台", mint);
+      marker("A", en ? "West" : "西取", gold, choice === "A");
+      marker("B", en ? "East" : "东取", blue, choice === "B");
+      marker("S", en ? "South" : "南门", choice === "A" ? gold : mint, choice === "A" || dist(screen(atlasPoint.S), start) < 1);
+      marker("E", en ? "East" : "东门", choice === "B" ? blue : mint, choice === "B" || dist(screen(atlasPoint.E), start) < 1);
+      marker("T", en ? "Shuttle" : "接驳站", color);
+    } else {
+      line(endM, "rgba(7,22,33,0.87)", 6, []);
+      line(endM, "#a9c8d8", 2.5, [6, 6]);
+      if (state.metres > startM) line(state.metres, mint, 3.5, []);
+      for (const p of [start, end]) {
+        ring(ctx, p, 6, mint);
+        ctx.fillStyle = ink;
+        ctx.fill();
+      }
+      ctx.fillStyle = mint;
+      ctx.fillRect(end.x - 2.5, end.y - 2.5, 5, 5);
+      tag(start, en ? "Entry" : "进入", mint, 3);
+      const completed = run.outcome === "complete" && !blind && !editing;
+      tag(end, (en ? "End" : "终点") + (completed ? "  " + run.duration.toFixed(2) + "s" : ""), mint, 4);
     }
-    ctx.fillStyle = mint;
-    ctx.fillRect(end.x - 2.5, end.y - 2.5, 5, 5);
-    tag(start, en ? "Entry" : "进入", mint, 3);
-    const completed = run.outcome === "complete" && !blind && !editing;
-    tag(end, (en ? "End" : "终点") + (completed ? "  " + run.duration.toFixed(2) + "s" : ""), mint, 4);
   }
 
   const mark = (
@@ -525,7 +570,45 @@ export function drawVisit(
       ctx.fill(glyph("player"));
     }
     ctx.restore();
-    tag(player, (down ? (en ? "Down · " : "倒下 · ") : "") + time.toFixed(2) + "s", playerColor, down ? 12 : 9, 12);
+    const j = run.journey;
+    const carrying = j?.take !== undefined && time >= j.take;
+    if (j) {
+      const hold = j.holds.find((h) => h.from <= time && time < h.to);
+      if (hold) {
+        const fraction = hold.kind === "wait"
+          ? (time - j.start!) / 12
+          : (time - hold.from) / (hold.kind === "desk" ? 2 : 1);
+        ring(ctx, player, 15, gold, fraction);
+      }
+      if (j.start !== undefined && time >= j.start) {
+        const a = screen(atlasPoint.A), b = screen(atlasPoint.B);
+        // The conveyor moves along its lower arc from +4 s to +12 s.
+        const t = Math.min(1, Math.max(0, (time - j.start - 4) / 8));
+        const point = {
+          x: a.x + (b.x - a.x) * t,
+          y: a.y + (b.x - a.x) * t * (1 - t) / 3,
+        };
+        const near = carrying || dist(point, player) < 15;
+        const p = near ? { x: player.x + 12, y: player.y - 11 } : point;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = ink;
+        ctx.fillStyle = gold;
+        ctx.beginPath();
+        ctx.roundRect(-3, -8, 6, 4, 1);
+        ctx.roundRect(-8, -5, 16, 11, 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = ink;
+        ctx.fillRect(-4, -4, 1.5, 9);
+        ctx.fillRect(2.5, -4, 1.5, 9);
+        ctx.restore();
+        tag(p, near ? "" : en ? "Case" : "黄箱", gold, 7, 8);
+      }
+    }
+    const prefix = down ? (en ? "Down · " : "倒下 · ") : carrying ? (en ? "Case · " : "携箱 · ") : "";
+    tag(player, prefix + time.toFixed(2) + "s", playerColor, down ? 12 : 9, 12);
   }
   // Keep all six patrol and eight loot IDs legible on small atlas screens.
   labels(ctx, tags, reserved, width, height, atlas && editing ? 16 : 8);

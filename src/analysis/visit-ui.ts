@@ -7,7 +7,8 @@ import type { Pt, Scene } from "./types";
 import { uid } from "./model";
 import { drawVisit, outdoorColor, supportColor } from "./visit-draw";
 import { setEntryView } from "./sample";
-import { atlasReport } from "./atlas-response";
+import { atlasReport, atlasResponse } from "./atlas-response";
+import { atlasComparison } from "./atlas-comparison";
 import { normalizeVisit, rollVisit, visitCandidates, enemyName, lootName, enemyColor } from "./visit-rules";
 import { simulateVisit } from "./visit-sim";
 import { compareVisits, stages, stats, summarize, nextSeed, sampleSize, type VisitSample } from "./visit-batch";
@@ -109,6 +110,7 @@ export class VisitPanel {
   private readOnlySpawns = false;
   private blind = false;
   private buttons: HTMLButtonElement[] = [];
+  private checkpoints: { time: number; button: HTMLButtonElement }[] = [];
   private reveals: { time: number; row: HTMLElement }[] = [];
   private report?: HTMLElement;
   private curtain?: HTMLElement;
@@ -144,6 +146,7 @@ export class VisitPanel {
     this.editing = false;
     this.focus = "";
     this.buttons = [];
+    this.checkpoints = [];
     this.reveals = [];
     this.report = this.curtain = undefined;
   }
@@ -206,6 +209,10 @@ export class VisitPanel {
     if (!hidden) {
       this.report?.style.setProperty("--vr-time", (time / run.duration) * 100 + "%");
       this.updateCurve?.(time);
+      this.checkpoints.forEach(({ button, time: start }, i) => {
+        const active = time >= start && time < (this.checkpoints[i + 1]?.time ?? Infinity);
+        button.classList.toggle("is-on", active);
+      });
     }
     if (this.report) this.report.hidden = hidden;
     if (this.curtain) this.curtain.hidden = !hidden;
@@ -222,21 +229,29 @@ export class VisitPanel {
       incoming = blind ? 0 : f.supporting.length,
       chased = !blind && f.chasing.length > 0,
       sweeping = !blind && f.sweeping.length > 0;
+    const j = run.journey;
+    const hold = j?.holds.find((h) => h.from <= time && time < h.to);
+    const carrying = j?.take !== undefined && time >= j.take;
+    const task = hold && {
+      desk: tr("启动转盘", "Starting"),
+      wait: tr("等箱", "Waiting"),
+      case: tr("取箱", "Taking case"),
+    }[hold.kind];
     const label = finished
       ? run.outcome === "down"
         ? tr("已倒下", "Down")
         : tr("已走完", "Finished")
       : combat
         ? tr("交战中", "Combat")
-        : f.searching
+        : task ?? (f.searching
           ? tr("搜索物资", "Looting")
           : chased
             ? tr("被追击", "Chased")
             : sweeping
               ? tr("敌人搜寻", "Sweep")
-              : tr("行进中", "Moving");
+              : carrying ? tr("携箱撤离", "Carrying") : tr("行进中", "Moving"));
     const support = tr("支援中", "Support");
-    state.textContent = incoming && !combat && !finished && !f.searching ? support : label;
+    state.textContent = incoming && !combat && !finished && !f.searching && !hold ? support : label;
     state.style.color =
       f.hp <= 0 || combat
         ? eventColors.fight
@@ -251,8 +266,8 @@ export class VisitPanel {
     if (!finished && !blind) {
       if (combat) this.status.textContent += " ×" + f.fighting.length;
       if (incoming) {
-        this.status.textContent = (combat ? this.status.textContent + " · " : "") + support + " ×" + incoming;
-      } else if (!combat && !chased && sweeping) this.status.textContent = tr("敌人搜寻", "Sweep");
+        this.status.textContent = (combat || hold ? this.status.textContent + " · " : "") + support + " ×" + incoming;
+      } else if (!combat && !hold && !chased && sweeping) this.status.textContent = tr("敌人搜寻", "Sweep");
     }
     this.status.style.color = state.style.color;
     this.hp.textContent = healthText(f.hp) + " HP";
@@ -260,7 +275,7 @@ export class VisitPanel {
     this.hud.style.setProperty("--vr-hp", f.hp + "%");
     this.load.textContent = (heavy ? tr("高负重 ", "Heavy ") : tr("负重 ", "Load ")) + numberText(f.weight) + "%";
     this.load.style.color = heavy ? "#ffd37b" : "";
-    this.speed.textContent = numberText(combat || f.searching || finished ? 0 : f.speed) + " m/s";
+    this.speed.textContent = numberText(combat || f.searching || hold || finished ? 0 : f.speed) + " m/s";
     this.hud.classList.toggle("vr-compact", w < 570);
   }
   key(parent: HTMLElement) {
@@ -341,6 +356,7 @@ export class VisitPanel {
     this.updateCurve = undefined;
     this.config = c;
     this.buttons = [];
+    this.checkpoints = [];
     this.reveals = [];
     const { run } = this;
     const names: Record<Stage, string> = {
@@ -358,13 +374,32 @@ export class VisitPanel {
         route.id,
         (v) => set({ route: v }),
       ).dataset.visit = "route";
-      select(
+      if (!atlas || regions.length) select(
         choices,
         tr("计时区域", "Timed area"),
         [["", tr("整条动线", "Full route")], ...regions.map((r) => [r.id, r.name])],
         c.area,
         (v) => set({ area: v }),
       ).dataset.visit = "area";
+      if (atlas) {
+        const exits = row(root);
+        exits.classList.add("vr-atlas-exit");
+        for (const [id, title] of [
+          ["Q", tr("仅进场 Q", "To Q only")],
+          ["A", tr("A 西取南撤", "A West → S")],
+          ["B", tr("B 东取东撤", "B East → E")],
+        ] as const) {
+          const on = (c.atlasExit ?? "A") === id;
+          const b = btn(exits, title, () => {
+            this.editing = false;
+            this.reviewing = false;
+            seek(0);
+            set({ atlasExit: id });
+          }, on ? "is-on" : "");
+          b.dataset.visit = "atlas-" + id;
+          b.setAttribute("aria-pressed", String(on));
+        }
+      }
       if (!run) {
         help(
           root,
@@ -466,13 +501,13 @@ export class VisitPanel {
             o.weight = 0;
             o.visit = {
               ...normalizeVisit(), points: o.visit.points, route, seed, support: true,
-              selection: "quota", enemyCount: 2, lootCount: 4,
+              selection: "quota", enemyCount: 2, lootCount: 4, atlasExit: door === "south" ? "A" : "B",
             };
           });
           play();
         }, "vr-atlas-run");
         b.dataset.visit = "atlas-" + door;
-        b.title = tr("中期 · 种子 ", "Mid · Seed ") + seed;
+        b.title = (door === "south" ? "A" : "B") + tr(" · 中期 · 种子 ", " · Mid · Seed ") + seed;
       }
     }
     // Apply the preset only in the disposable arrivals hall.
@@ -503,6 +538,13 @@ export class VisitPanel {
         (quota ? c.lootCount : rule.loot + "%"),
     );
     if (atlas) {
+      if (c.atlasExit !== "Q") help(
+        rules,
+        tr(
+          "在 Q 按住 2 秒启动转盘。前 4 秒可在 A 取箱，错过则改去 B，启动后第 12 秒可取。取箱需按住 1 秒，交战会打断操作，需重新按住。",
+          "Hold Q for 2 s. Take the case at A within 4 s or follow it to B, available 12 s after activation. Pickup takes 1 s. Combat resets either hold.",
+        ),
+      );
       help(
         rules,
         tr(
@@ -637,18 +679,66 @@ export class VisitPanel {
     const report = (this.report = el(root, "div", "", "vr-report"));
     report.hidden = this.blind;
     curtain.hidden = !report.hidden;
+    if (atlas && !this.blind && run.journey) this.journeyReport(report, run.journey, seek);
     if (atlas && !this.blind && c.enemyCount === 2) {
       const outside = atlasReport(run, en);
       if (outside) {
         const line = el(report, "div", tr("楼外巡查 · ", "Outside · ") + outside, "vr-atlas-report");
         line.dataset.visit = "atlas-report";
+        const j = run.journey;
+        const fight = j && atlasResponse(run)?.fight;
+        if (j && fight !== undefined) {
+          const phase = j.take === undefined || fight < j.take
+            ? tr("取箱前交战", "Fight before pickup")
+            : j.exit === undefined || fight < j.exit
+              ? tr("携箱出门前交战", "Fight while carrying inside")
+              : tr("楼外交战", "Fight outside");
+          el(line, "strong", phase).dataset.visit = "atlas-phase";
+        }
       }
     }
+    if (atlas && !this.blind && run.journey) atlasComparison(report, scene, run, c, en);
     this.results(report, run, (time) => {
       this.reviewing = true;
       seek(time);
     });
     this.compare(report, scene, c, run, names, t);
+  }
+  private journeyReport(parent: HTMLElement, j: NonNullable<VisitRun["journey"]>, seek: (time: number) => void) {
+    const tr = this.tr;
+    const block = el(parent, "div", "", "vr-journey");
+    block.dataset.visit = "atlas-journey";
+    const header = row(block);
+    const elapsed = j.desk !== undefined && j.station !== undefined ? j.station - j.desk : undefined;
+    el(header, "strong", "Q → T  " + (elapsed !== undefined ? timeText(elapsed) : tr("未到站", "Not reached")))
+      .dataset.visit = "atlas-elapsed";
+    el(header, "small", tr("点时间回看", "Select a time"));
+    const steps = el(block, "div", "", "vr-atlas-steps");
+    for (const [key, label, missing] of [
+      ["desk", tr("抵达 Q", "At Q"), tr("未到", "—")],
+      ["start", tr("启动", "Start"), tr("未启动", "—")],
+      ["take", tr("取箱 ", "Take ") + j.actual, tr("未取", "—")],
+      ["exit", j.actual === "A" ? tr("出南门", "Exit S") : tr("出东门", "Exit E"), tr("未出门", "—")],
+      ["station", tr("到达 T", "At T"), tr("未到", "—")],
+    ] as const) {
+      const time = j[key];
+      const b = btn(steps, "", () => { if (time !== undefined) seek(time); });
+      b.dataset.visit = "atlas-" + key;
+      b.disabled = time === undefined;
+      el(b, "span", label);
+      el(b, "time", time === undefined ? missing : timeText(time));
+      if (time !== undefined) this.checkpoints.push({ time, button: b });
+    }
+    const miss = j.miss;
+    if (miss !== undefined) {
+      const b = btn(block, tr("错过 A，改去 B", "Missed A, diverted to B") + " · " + timeText(miss), () => seek(miss), "vr-atlas-miss");
+      b.dataset.visit = "atlas-miss";
+    }
+    el(
+      block, "small",
+      tr("等箱 ", "Wait ") + timeText(j.wait) + tr(" · 操作中断 ", " · Hold resets ") + j.resets +
+        tr(" 次 · 从进场计时", " · Times from entry"),
+    );
   }
   private encounters(root: HTMLElement, t: Panel, c: VisitConfig) {
     const { tr, en } = this;
@@ -1126,7 +1216,7 @@ export class VisitPanel {
     }
     const compare = btn(box, tr("对比进程 · 每档模拟 20 局", "Compare stages · 20 runs each"), () => {
       compare.disabled = true;
-      this.cancelBatch = compareVisits(scene, run.route, c, en, (n, rows) => {
+      this.cancelBatch = compareVisits(scene, run.journey?.ingress ?? run.route, c, en, (n, rows) => {
         if (!rows) {
           compare.textContent = n + " / " + sampleSize * stages.length;
           return;
@@ -1153,6 +1243,10 @@ function saveSamples(rows: VisitSample[], en: boolean, names: Record<Stage, stri
     ]);
     return;
   }
+  const mission = rows.some((r) => r.journey);
+  const extra = en
+    ? ",Plan,Case,Desk (s),Activated (s),Missed A (s),Case taken (s),Wait (s),Hold resets,Exit,Left building (s),Shuttle (s),Desk to shuttle (s),Outside actor,Response (s),Fight (s),Joined via support"
+    : ",计划取箱口,实际取箱口,抵达Q秒,启动完成秒,错过A秒,取箱完成秒,净等箱秒,按住中断次数,实际出口,出楼秒,接驳站秒,Q到T用时秒,楼外角色,楼外支援出发秒,楼外角色交战秒,楼外支援参战";
   const title = en
     ? "Stage,Seed,First sight (s),Enemy,Heard (s),Seen (s),Loot,Rare,Duration (s),Distance (m),Outcome,Chases,Fights,Combat (s),Defeated,End HP,End load %,Peak,Peak (s),Mean tension,Calm (s),Enemy sweeps,Enemy sweep (s),Reacquisitions,Alerts,Support departures,Support fights,Support (s),Peak simultaneous opponents"
     : "阶段,种子,首次目击秒,首次目击类型,被听见秒,被看见秒,拾取件数,其中稀有,总秒数,已走米数,结果,追击次数,交战次数,交战秒数,击败数量,剩余生命,最终负重百分比,紧张峰值,峰值秒,平均紧张度,放松秒数,敌人搜寻次数,敌人搜寻秒数,重新发现次数,收到求援次数,支援出发次数,支援参战次数,支援秒数,同时交战人数峰值";
@@ -1187,9 +1281,27 @@ function saveSamples(rows: VisitSample[], en: boolean, names: Record<Stage, stri
       r.supportFights,
       r.supportSeconds.toFixed(2),
       r.maxFighting,
+      ...(mission ? [
+        r.journey?.choice,
+        r.journey?.take !== undefined ? r.journey.actual : "",
+        r.journey?.desk?.toFixed(2),
+        r.journey?.start?.toFixed(2),
+        r.journey?.miss?.toFixed(2),
+        r.journey?.take?.toFixed(2),
+        r.journey?.wait.toFixed(2),
+        r.journey?.resets,
+        r.journey?.exit !== undefined ? (r.journey.actual === "A" ? "S" : "E") : "",
+        r.journey?.exit?.toFixed(2),
+        r.journey?.station?.toFixed(2),
+        r.journey?.station !== undefined && r.journey.desk !== undefined ? (r.journey.station - r.journey.desk).toFixed(2) : "",
+        r.outside?.id,
+        r.outside?.sent?.toFixed(2),
+        r.outside?.fight?.toFixed(2),
+        r.outside && Number(r.outside.joined),
+      ] : []),
     ].join(","),
   );
-  downloadCSV("poi-runs-" + rows[0].seed, [title, ...data]);
+  downloadCSV("poi-runs-" + rows[0].seed, [title + (mission ? extra : ""), ...data]);
 }
 function downloadCSV(name: string, lines: string[]) {
   const link = document.createElement("a");

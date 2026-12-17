@@ -21,13 +21,15 @@ const {
 
 const scene = atlasExample(false);
 const original = JSON.stringify(scene);
-const config = scene.data.visit;
+// Keep the entrance-only fixtures pinned to the desk at Q, even when
+// the example opens on a full extraction route to the shuttle stop.
+const config = { ...scene.data.visit, atlasExit: "Q" };
 const pt = (x, y) => ({ x: x * 32, y: y * 32 });
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} != ${b}`);
 const routes = Object.fromEntries(scene.data.routes.map((r) => [r.id, r]));
 assert.equal(scene.scale, 1 / 32);
 assert.deepEqual(sanitizeVectors(scene.vectors), scene.vectors);
-assert.deepEqual(sanitizeAnalysis(scene.data).visit, config);
+assert.deepEqual(sanitizeAnalysis(scene.data).visit, scene.data.visit);
 assert.deepEqual([config.selection, config.enemyCount, config.lootCount], ["quota", 2, 4]);
 assert.deepEqual(scene.data.groups, { hall: 1, outside: 1 });
 const indoor = ["g1", "g2", "g3"];

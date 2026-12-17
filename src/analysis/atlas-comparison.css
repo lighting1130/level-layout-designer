@@ -1,0 +1,27 @@
+.an-editor .vr-atlas-compare {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  padding: 10px 8px;
+  background: var(--an-deep);
+  border-radius: 7px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.vr-atlas-compare table {
+  width: 100%;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  border-collapse: collapse;
+  text-align: right;
+}
+.vr-atlas-compare th, .vr-atlas-compare td {
+  text-align: right;
+  padding: 4px 3px;
+  white-space: nowrap;
+}
+.vr-atlas-compare th:first-child { text-align: left; }
+.vr-atlas-compare tbody tr { border-top: 1px solid #33444e; }
+.vr-atlas-compare .vr-current { background: #213f42; color: #a3f6d8; }
+.vr-atlas-compare thead, .vr-atlas-compare small { color: #aabecf; font-size: 11px; }
+.vr-atlas-compare div { color: #ffd890; font-variant-numeric: tabular-nums; }
