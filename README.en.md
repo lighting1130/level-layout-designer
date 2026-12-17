@@ -1,6 +1,6 @@
 # Level Layout Designer
 
-[中文](README.md) · **English**　|　**[Open the editor](https://lighting1130.github.io/level-layout-designer/)** · [Offline editor](release/level-layout-designer.html)
+[中文](README.md) · **English**　|　**[Open the editor](https://lighting1130.github.io/level-layout-designer/)** · [T2 full sweep replay](https://lighting1130.github.io/level-layout-designer/?replay=t2) · [Offline editor](release/level-layout-designer.html)
 
 Draw multi-level maps in your browser and compare travel times and sight lines from different entrances. Share a map with clickable routes, or import the same project into Unreal Engine to build a whitebox at the scale you drew.
 
@@ -104,7 +104,25 @@ Green shows the player's view, blue-gray marks occluded angles and red shows ene
 
 ### POI runs
 
-**Deliver the yellow case.** Go to **Analysis → POI runs → Atlas demo**. Pick an approach and then a case route. The hall and outside each draw one guard from three posts. Four of eight ordinary loot spots are filled. Health, load, pursuit and support carry over at the desk.
+#### T2 full sweep replay
+
+[Open the replay](https://lighting1130.github.io/level-layout-designer/?replay=t2) or choose **T2 full sweep replay** from **Quick start** or **Analysis → POI runs**. The replay uses fixed mid-stage rules and leaves your project unchanged.
+
+![T2 terminal sweep with the route, events and tension curve](docs/images/atlas-sweep-en.png)
+
+Press **Play** to follow the player. Click a row in **Run events** or drag the timeline or tension curve to jump to a moment. The default run starts at the south door with 70% load, seed 67, a linked outside patrol and plan B. Timing and tension are simulation estimates.
+
+| First fight | Desk | Case pickup | Load after pickup | Shuttle |
+| ---: | ---: | ---: | ---: | ---: |
+| 10.35 s | 49.96 s | 64.96 s | 110% | 69.96 s |
+
+Keep the seed fixed to compare entrances, starting loads, plans and outside patrol settings. Choose **Export 720 runs · CSV** to calculate every combination. Click **Cancel export** to stop early.
+
+#### Adjust the terminal scenario
+
+Open **Analysis → POI runs → Atlas demo**. The **Run route** menu includes **South · full sweep** and **East · full sweep** alongside the four original approaches. Both visit all eight spots before the desk, stopping only where loot spawned. Change the stage, support or load to try your own settings.
+
+**Deliver the yellow case.** Pick an approach and then a case route. The hall and outside each draw one guard from three posts. Four of eight ordinary loot spots are filled. Health, load, pursuit and support carry over at the desk.
 
 | Plan | After service desk Q |
 | --- | --- |
@@ -124,6 +142,8 @@ The outside guard uses 0.25× hearing to help distinguish footsteps from calls f
 - **Peak opponents** is the most enemies fighting the player at once. The **Support** band runs from departure until the guard detects the player or gives up. It includes time spent searching the area. Overlapping responses count once toward duration.
 - Drag across **Tension & relief** or click **Peak** to review a moment. Support affects tension from departure. Scores below 30 count as calm, and 70 or higher counts as tense. The score estimates pressure from simulated events so you can compare layouts.
 
+#### Other demos and your own map
+
 **Try chance-based spawns.** Open **Sample → POI runs → Random support**. Enable **Player view** to see what the player can spot. Under **Encounters**, choose **Try 70%** and toggle **Auto load** to compare travel speed and later encounters after a pickup.
 
 ![Combat interrupts a search at the south entrance while the tension chart tracks the replay](docs/images/visits-en.png)
@@ -139,6 +159,10 @@ The outside guard uses 0.25× hearing to help distinguish footsteps from calls f
 3. Under **Stage rules → Spawn rule**, choose **Chance** for stage-specific spawn rates or **Fixed count** to draw enemies and loot separately up to the available spots and group limits. The stage still affects random enemy types and loot rarity.
 4. Enable **Combat**, **Pursuit** and **Support**, then open **Encounters** to adjust the call radius and response delay. Support is off by default in regular projects.
 5. Click **Compare stages** to run each stage with the same seeds. Compare **Sent/run** and **Joined/run** alongside peak tension and time spent calm. Pick a row and click **View run** to review its map and curve.
+
+#### Full sweep on your map
+
+Under **Timed area**, choose a POI or select **Full route** to cover the current floor. Click **Generate full POI sweep**. The new route keeps both endpoints, goes around walls and visits every loot candidate in scope, nearest first. The original route stays intact. Press **Play** to replay the new route from start to finish, or **Edit route** to move its nodes. Custom maps omit the T2 case mission.
 
 ### Patrols, points of interest and layers
 

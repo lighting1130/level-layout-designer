@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/test-analysis-engine.mjs && node scripts/test-analysis-poi.mjs && node scripts/test-analysis-project.mjs && node scripts/test-visit-rules.mjs && node scripts/test-visit-sim.mjs && node scripts/test-visit-batch.mjs && node scripts/test-visit-encounters.mjs && node scripts/test-visit-curve.mjs && node scripts/test-visit-navigation.mjs && node scripts/test-visit-pursuit.mjs && node scripts/test-visit-support.mjs && node scripts/test-visit-quota.mjs && node scripts/test-visit-atlas.mjs && node scripts/test-atlas-mission.mjs",
+    "test": "node scripts/test-analysis-engine.mjs && node scripts/test-analysis-poi.mjs && node scripts/test-analysis-project.mjs && node scripts/test-visit-rules.mjs && node scripts/test-visit-sim.mjs && node scripts/test-visit-batch.mjs && node scripts/test-visit-encounters.mjs && node scripts/test-visit-curve.mjs && node scripts/test-visit-navigation.mjs && node scripts/test-visit-pursuit.mjs && node scripts/test-visit-support.mjs && node scripts/test-visit-quota.mjs && node scripts/test-visit-atlas.mjs && node scripts/test-atlas-mission.mjs && node scripts/test-atlas-sweep.mjs && node scripts/test-visit-sweep.mjs && node scripts/test-sweep-csv.mjs",
     "build:single": "npm run build && node scripts/build-single.mjs"
   },
   "devDependencies": {
