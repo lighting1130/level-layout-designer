@@ -42,9 +42,12 @@ assert.deepEqual(atlasPoint, {
 assert.equal(scene.atlasTerminal, true);
 assert.ok(["A", "B"].includes(config.atlasExit));
 assert.equal(normalizeVisit({ atlasExit: "T" }).atlasExit, undefined);
+for (const [caseLoad, expected] of [[undefined, 10], [NaN, 10], [0, 0], [5.5, 5.5], [-1, 0], [120, 100]])
+  assert.equal(normalizeVisit({ caseLoad }).caseLoad, expected);
 for (const exit of ["Q", "A", "B"]) assert.equal(normalizeVisit({ atlasExit: exit }).atlasExit, exit);
 for (const run of [play("Q"), play(undefined), play("A", { ...scene, atlasTerminal: undefined })]) {
   assert.equal(run.journey, undefined);
+  assert.equal(run.at(run.duration).weight, 0);
   near(run.endM, 20);
   near(run.duration, 20 / 6);
   assert.deepEqual(run.at(run.duration).player, atlasPoint.Q);
@@ -97,8 +100,53 @@ for (const [choice, weight, seconds] of [["A", 0, 15], ["B", 0, 18], ["A", 75, 2
   near(j.wait, choice === "A" ? 0 : 12 - 38 / map.speed);
   near(j.station - j.desk, seconds);
   assert.deepEqual(events(run, "pickup"), []);
-  assert.equal(run.at(j.station).weight, weight);
+  assert.equal(j.weightBefore, weight);
+  assert.equal(j.weightAfter, weight + 10);
+  assert.equal(run.at(j.station).weight, weight + 10);
 }
+
+// Giving the case zero weight for the control keeps the exact approach clock.
+// A carries it for 66 m, B for just 18 m. Crossing 75% affects those legs
+// and the noise radius immediately at the end of the successful hold.
+for (const choice of ["A", "B"]) {
+  const carry = choice === "A" ? 66 : 18;
+  for (const [before, settings, after] of [
+    [65, {}, 75], [70, { caseLoad: undefined }, 80], [74, { caseLoad: 0.5 }, 74.5],
+    [70, { dynamicLoad: false }, 70], [75, {}, 85],
+  ]) {
+    const map = withMotion(before);
+    const base = play(choice, map, empty, { caseLoad: 0 });
+    const run = play(choice, map, empty, settings);
+    const j = run.journey;
+    const heavy = after >= map.data.profile.threshold;
+    const speed = heavy ? 3.6 : 6;
+    near(j.take, base.journey.take);
+    near(j.station - j.take, carry / speed);
+    near(run.duration - base.duration, carry * (1 / speed - 1 / map.speed));
+    near(j.weightBefore, before);
+    near(j.weightAfter, after);
+    near(run.at(j.take - 1e-6).weight, before);
+    near(run.at(j.take - 1e-6).speed, map.speed);
+    near(run.at(j.take - 1e-6).radius, map.radius);
+    near(run.at(j.take).weight, after);
+    near(run.at(j.take).speed, speed);
+    near(run.at(j.take).radius, heavy ? 24 : 16);
+    near(run.at(j.station).weight, after);
+    assert.equal(events(run, "pickup").length, 0);
+    if (before < 75 && heavy) near(j.station - j.desk, choice === "A" ? 4 + 66 / 3.6 : 20);
+  }
+}
+
+// In this linked run the outside patrol interrupts A with 0.05 s left.
+// Only the successful hold at B makes the player heavy.
+const crossing = withMotion(70);
+const west = { ...config, route: "south", seed: 58, support: true };
+const rerouted = play("A", crossing, rollVisit(crossing, west, false), west);
+checkArrival(rerouted, "B");
+near(rerouted.at(rerouted.journey.miss).weight, 70);
+near(rerouted.journey.take, 21.3);
+near(rerouted.at(rerouted.journey.take).weight, 80);
+near(rerouted.duration, 26.3);
 
 // Exactly four seconds still fits. Arriving a fraction later means the
 // player must continue east. No case is taken at A on a diversion.
@@ -147,12 +195,12 @@ for (const choice of ["A", "B"]) {
   for (const time of [run.journey.desk, run.journey.take, run.journey.exit, run.duration]) {
     const frame = run.at(time);
     near(frame.hp, 55.2);
-    near(frame.weight, 79);
+    near(frame.weight, time < run.journey.take ? 79 : 89);
     near(frame.speed, 3.6);
     assert.equal(frame.actors.length, 0);
   }
   const summary = summarize(run, c.stage, c.seed, loaded.data.profile.threshold);
-  assert.deepEqual([summary.items, summary.fights, summary.supportFights, summary.load], [2, 2, 1, 79]);
+  assert.deepEqual([summary.items, summary.fights, summary.supportFights, summary.load], [2, 2, 1, 89]);
 }
 assert.equal(JSON.stringify(roll), snapshot);
 
@@ -221,10 +269,17 @@ near(waiting.journey.take - waiting.journey.start, 13);
 const retryB = interrupt("B", pt(32, 13), atlasPoint.B, 4 / 17.8);
 checkArrival(retryB, "B");
 checkReset(retryB, "case");
+for (const run of [retry, diverted, retryB]) {
+  const { take } = run.journey;
+  assert.equal(run.at(take - 1e-6).weight, 0);
+  assert.equal(run.at(take).weight, 10);
+  assert.equal(run.at(run.duration).weight, 10);
+}
 const down = interrupt("B", pt(32, 13), atlasPoint.B, 4 / 14, 10);
 assert.equal(down.outcome, "down");
 assert.equal(down.at(down.duration).hp, 0);
 assert.ok(down.journey.start < down.duration);
-for (const key of ["take", "exit", "station"]) assert.equal(down.journey[key], undefined);
+assert.equal(down.at(down.duration).weight, 0);
+for (const key of ["take", "weightBefore", "weightAfter", "exit", "station"]) assert.equal(down.journey[key], undefined);
 assert.equal(JSON.stringify(scene), original);
 console.log("T2 case windows, route timing, interruptions, combat and load continuity passed.");

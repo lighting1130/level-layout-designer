@@ -19,6 +19,7 @@ function curve({
   weight = 0,
   hp = 100,
   events = [],
+  journey,
   tracks = {},
   outcome = "complete",
   threshold = 75,
@@ -28,6 +29,7 @@ function curve({
     {
       duration,
       events,
+      journey,
       tracks: { spot: [], seen: [], heard: [], loot: [], fight: [], chase: [], sweep: [], ...tracks },
       outcome,
       at(time) {
@@ -150,6 +152,15 @@ assert.ok(at(heavy, 8).score > at(light, 8).score);
 assert.ok(curve({ weight: 75 }).peak > curve({ weight: 74 }).peak);
 assert.ok(curve({ weight: 0, threshold: 0 }).peak > quiet.peak);
 assert.ok(curve({ hp: 30 }).peak > quiet.peak);
+
+// T2 can switch load bands between two regular curve samples.
+const pack = curve({ weight: 65 });
+const carrying = curve({ weight: 65, journey: { take: 2.37, weightBefore: 65, weightAfter: 75 } });
+assert.deepEqual(at(carrying, 2.3), at(pack, 2.3));
+assert.equal(at(carrying, 2.37).score, at(pack, 2.3).score);
+assert.equal(at(carrying, 2.37).reason, "heavy");
+assert.ok(at(carrying, 2.4).score > at(pack, 2.4).score);
+assert.deepEqual(curve({ weight: 65, journey: { take: 2.37, weightBefore: 65, weightAfter: 65 } }), pack);
 
 const down = curve({ duration: 3.14, outcome: "down", events: [{ kind: "down", hp: 0, time: 3.14 }] });
 assert.equal(down.peak, 100);

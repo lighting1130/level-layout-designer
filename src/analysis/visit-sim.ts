@@ -1,5 +1,6 @@
 import { encounterClock } from "./visit-encounters";
 import { atlasMission, atDesk, type AtlasStop } from "./atlas-mission";
+import { normalizeCaseLoad } from "./visit-rules";
 import { motion } from "./model";
 import { distance, floorCast, heading, mix, relative, viewFor, type View } from "./geometry";
 import { box, inside } from "./poi-math";
@@ -214,14 +215,17 @@ export function simulateVisit(scene: Scene, route: Route, config: VisitConfig, r
   let search: { item: VisitLoot; end: number } | undefined;
   let walk: { a: Pt; start: number; metres: number; end: number } | undefined;
 
+  function addLoad(delta: number) {
+    if (!config.dynamicLoad) return;
+    const prev = weight;
+    weight = Math.min(500, weight + delta);
+    if (prev < data.profile.threshold && weight >= data.profile.threshold) {
+      ({ speed, radius } = motion({ ...data, weight }));
+    }
+  }
   function collect(item: VisitLoot) {
     const prev = weight;
-    if (config.dynamicLoad) {
-      weight = Math.min(500, weight + (config.loads?.[item.kind] ?? 0));
-      if (prev < data.profile.threshold && weight >= data.profile.threshold) {
-        ({ speed, radius } = motion({ ...data, weight }));
-      }
-    }
+    addLoad(config.loads?.[item.kind] ?? 0);
     events.push({
       kind: "pickup",
       id: item.id,
@@ -258,7 +262,16 @@ export function simulateVisit(scene: Scene, route: Route, config: VisitConfig, r
   let tick = 1;
   while (true) {
     if (hp > 0 && !walk) arrive();
-    if (hp > 0 && mission?.update(time)) extendRoute();
+    if (hp > 0 && mission) {
+      const action = mission.update(time);
+      if (action === "divert") extendRoute();
+      if (action === "take") {
+        // Apply the case once, before the first sound sample and step on the way out.
+        mission.journey.weightBefore = weight;
+        addLoad(normalizeCaseLoad(config.caseLoad));
+        mission.journey.weightAfter = weight;
+      }
+    }
     const holding = mission?.holding;
     const finished = hp <= 0 || (!search && !holding && index >= stops.length);
     const direction = stops[search || holding ? index - 1 : index]?.rot ?? stops[stops.length - 1].rot;

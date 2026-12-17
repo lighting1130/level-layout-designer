@@ -112,9 +112,11 @@ Green shows the player's view, blue-gray marks occluded angles and red shows ene
 | A West → S | Finish picking up the case within four seconds of activation and exit south. Miss the window and divert to B |
 | B East → E | Meet the case in the east 12 seconds after activation, then exit east to shuttle stop T |
 
-Hold for two seconds to start the carousel and one second to collect the case. A fight resets the current hold while the carousel keeps moving. No further ordinary loot is collected after Q. The case adds no load.
+Hold for two seconds to start the carousel and one second to collect the case. A fight resets the current hold while the carousel keeps moving. No further ordinary loot is collected after Q. The case adds weight only when pickup succeeds.
 
-Turn off **Player view** to compare both plans with support on and off. The report shows total time, Q to T and remaining HP. Select a time to replay it. Try **South direct**, Mid stage and an empty pack with seed **58** for a missed A pickup. Switch to **71** and B to see how a fight can overlap the wait.
+**Try crossing the load threshold.** Choose **South direct**, turn on **Auto load**, then select **Encounters → Try 70%**. The demo assumes the case takes up 10% of capacity (4.5 kg in a 45 kg pack). Load rises to 80% and running speed drops from 6 to 3.6 m/s. The west pickup leaves 66 m to run, the east pickup just 18 m. Change **Case load %** to test other weights. Set it to 0 to keep the ordinary loot weight and isolate the effect of the case.
+
+Turn off **Player view** to compare both plans with support on and off. The report shows total time, Q to T and remaining HP. **With case weight** shows the time difference from a weightless case using the same draw and support setting. Select **Take** to replay the speed change. Try **South direct**, Mid stage and an empty pack with seed **58** for a missed A pickup. Switch to **71** and B to see how a fight can overlap the wait.
 
 The outside guard uses 0.25× hearing to help distinguish footsteps from calls for help. The default call radius is 22 m with a 0.8 s delay. These are design assumptions.
 

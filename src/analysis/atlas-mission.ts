@@ -64,21 +64,24 @@ export function atlasMission(scene: Scene, route: Route, config: VisitConfig) {
 
   // Resolve completed holds before expiring the window. A full second
   // ending exactly at +4 s succeeds. A fight cannot pause either deadline.
-  function update(time: number) {
+  function update(time: number): "take" | "divert" | undefined {
     if (pressedUntil !== undefined && time + 1e-9 >= pressedUntil) {
-      if (at === "desk") journey.start = time;
-      else journey.take = time;
+      const task = at;
       pressedUntil = undefined;
       at = undefined;
+      if (task === "desk") journey.start = time;
+      else {
+        journey.take = time;
+        return "take";
+      }
     }
     if (journey.actual === "A" && journey.take === undefined && journey.start !== undefined && time >= journey.start + 4) {
       journey.miss = time;
       journey.actual = "B";
       pressedUntil = undefined;
       at = undefined;
-      return true;
+      return "divert";
     }
-    return false;
   }
 
   function boundary(time: number, fighting: boolean) {

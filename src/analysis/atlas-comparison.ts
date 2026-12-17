@@ -3,6 +3,15 @@ import type { VisitConfig, VisitRun } from "./visit-types";
 import { simulateVisit } from "./visit-sim";
 import "./atlas-comparison.css";
 
+const timeDelta = (dt: number) =>
+  (Math.abs(dt) < 0.005 ? "±0.00" : (dt > 0 ? "+" : "−") + Math.abs(dt).toFixed(2)) + " s";
+
+export function caseChange(journey: VisitRun["journey"], threshold: number) {
+  const before = journey?.weightBefore, after = journey?.weightAfter;
+  if (before === undefined || after === undefined) return;
+  return { before, after, added: after - before, crossed: before < threshold && after >= threshold };
+}
+
 // The same roll supplies every counterfactual. Each trip starts from the door,
 // so a late responder may be at a different position by the time Q is reached.
 export function atlasComparison(host: HTMLElement, scene: Scene, run: VisitRun, config: VisitConfig, en: boolean) {
@@ -39,6 +48,7 @@ export function atlasComparison(host: HTMLElement, scene: Scene, run: VisitRun, 
   }
   const caption = node(root, "small", tr("单位为秒。Q → T 从抵达服务台起算，含启动和等箱。", "Seconds. Q → T includes activation and waiting."));
   const delta: string[] = [];
+  const loadDelta: string[] = [];
   const totals = new Map<string, number>();
   let index = 0;
   function fill() {
@@ -54,14 +64,30 @@ export function atlasComparison(host: HTMLElement, scene: Scene, run: VisitRun, 
     if (station !== undefined) {
       if (!support) totals.set(choice, station);
       else if (totals.has(choice)) {
-        const dt = station - totals.get(choice)!;
-        delta.push(choice + " " + (Math.abs(dt) < 0.005 ? "±0.00" : (dt > 0 ? "+" : "−") + Math.abs(dt).toFixed(2)) + " s");
+        delta.push(choice + " " + timeDelta(station - totals.get(choice)!));
       }
     }
+    if (support === config.support && config.dynamicLoad) {
+      // Compare with a weightless case, preserving ordinary loot, guards and the support switch.
+      // Speed and sound can only change if this pickup crosses the threshold.
+      const baseline = caseChange(j, scene.data.profile.threshold)?.crossed
+        ? simulateVisit(scene, trip.ingress, { ...config, atlasExit: choice, caseLoad: 0 }, run.roll)?.journey?.station
+        : station;
+      loadDelta.push(choice + " " + (station !== undefined && baseline !== undefined
+        ? timeDelta(station - baseline) : "—"));
+    }
     if (index < rows.length) window.setTimeout(fill, 0);
-    else if (delta.length) {
-      const line = node(root, "div", tr("开启联动后　", "With support  ") + delta.join("  /  "));
-      root.insertBefore(line, caption);
+    else {
+      if (delta.length) {
+        const line = node(root, "div", tr("开启联动后　", "With support  ") + delta.join("  /  "));
+        root.insertBefore(line, caption);
+      }
+      if (loadDelta.length) {
+        const line = node(root, "div", tr("黄箱计重后　", "With case weight  ") + loadDelta.join("  /  "));
+        line.dataset.visit = "atlas-load-delta";
+        root.insertBefore(line, caption);
+        caption.textContent += tr(" 黄箱按当前联动设置与 0 kg 对照。", " Case times compare against 0 kg at current support settings.");
+      }
     }
   }
   window.setTimeout(fill, 0);
