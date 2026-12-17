@@ -1,4 +1,6 @@
 import "./visit.css";
+import { openSweepReplay } from "./atlas-sweep-ui";
+import { addSweepControl } from "./visit-sweep";
 import "./visit-curve.css";
 import { curveReasons, renderCurve } from "./visit-curve";
 import type { Camera } from "../camera";
@@ -324,7 +326,7 @@ export class VisitPanel {
       }
     }
   }
-  render(host: HTMLElement, t: Panel, seek: (time: number) => void, play: () => void) {
+  render(host: HTMLElement, t: Panel, seek: (time: number) => void, play: () => void, pause: () => void) {
     const { tr, en } = this,
       { scene, commit, setMode } = t,
       d = scene.data;
@@ -365,6 +367,10 @@ export class VisitPanel {
       late: tr("后期", "Late"),
     };
     const root = el(host, "div", "", "vr-panel");
+    btn(root, tr("▶  T2 全楼搜索回放", "▶  T2 full sweep replay"), () => {
+      pause();
+      openSweepReplay(en);
+    }, "vr-atlas-run").dataset.visit = "atlas-sweep";
     if (route) {
       const choices = row(root);
       select(
@@ -381,6 +387,15 @@ export class VisitPanel {
         c.area,
         (v) => set({ area: v }),
       ).dataset.visit = "area";
+      if (!atlas) addSweepControl(root, t, c, route, en, () => {
+        this.editing = this.reviewing = false;
+        seek(0);
+        if (t.mode) setMode("");
+      });
+      if (atlas && route.id.endsWith("-full")) help(root, tr(
+        "先查完 8 个候选点，再去服务台 Q。每局只在刷出物资的点位停留。",
+        "Check all eight spots before reaching desk Q. Stop only where loot spawned.",
+      ));
       if (atlas) {
         const exits = row(root);
         exits.classList.add("vr-atlas-exit");

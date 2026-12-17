@@ -31,6 +31,22 @@ export function atlasExample(en: boolean): Scene {
     [40,18],[34.15,18],[34.15,16.4],[34.15,18],[34.15,27.8],[38.5,27.8],[34.15,27.8],
     [34.15,23],[26.3,23],[26.3,24.7],[26.3,23],[8,23],[8,12],
   ]);
+  // Visit all eight candidate positions before operating Q, without knowing
+  // which four spawned. Approach the north shelves from the aisle at y=8.2.
+  const seatsAndLounge = [[8,29.55],[13.2,29.55],[8,29.55],[8,25],[2.3,25],[2.3,23],[2.3,25],[8,25]];
+  const middle = [[8,22.7],[26.3,22.7],[26.3,24.7],[26.3,22.7],[34.15,22.7]];
+  const cartBay = [[34.15,27.8],[38.5,27.8],[34.15,27.8]];
+  const baggage = [[32.5,7.15],[38.15,7.15],[32.5,7.15]];
+  const sorting = [[19.7,8.2],[19.7,5.1],[14.3,5.1],[19.7,5.1],[19.7,8.2]];
+  const cafe = [[6.5,8.2],[6.5,6.7],[8.7,5.1],[6.5,6.7],[6.5,8.2]];
+  route("south-full",name("南门 · 全楼搜索","South · full sweep"),"search",[
+    [8,32],...seatsAndLounge,...middle,...cartBay,[34.15,16.4],[32.5,9.3],...baggage,
+    [32.5,8.2],...sorting,...cafe,[8,9.2],[8,12],
+  ]);
+  route("east-full",name("东门 · 全楼搜索","East · full sweep"),"search",[
+    [40,18],[31.6,18],[31.6,10],[32.5,8.9],...baggage,[32.5,9.3],[34.15,16.4],
+    ...cartBay,...middle.slice().reverse(),...seatsAndLounge,[8,9.2],...cafe,...sorting,[8,8.2],[8,12],
+  ]);
   const guard = (id: string, x: number, y: number, facing: number, label: string) => ({
     ...createActor("enemy", point(x,y), data.profile, label), id, group: "hall", rot: facing - 90,
   });

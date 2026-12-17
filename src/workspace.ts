@@ -168,6 +168,7 @@ interface Actions {
   reference: () => void;
   sample: () => void;
   trySample: () => void;
+  sweep: () => void;
 }
 
 function startContent(help: boolean, automatic = false) {
@@ -206,6 +207,10 @@ function startContent(help: boolean, automatic = false) {
     <span><strong>${tr("试用航站楼示例", "Try the arrivals hall")}</strong>
     <small>${tr("比较南门和东门的路线、用时与视野。原工程保持不变。", "Compare routes, times and views from two doors. Your project stays open.")}</small></span>
     <span aria-hidden="true">→</span>
+  </button>
+  <button class="ws-sweep" data-key="sweep">
+    <span>▶　${tr("T2 全楼搜索回放", "T2 full sweep replay")}</span>
+    <small>${tr("双入口 · 720 局", "2 entrances · 720 runs")}</small>
   </button>
   <div class="ws-grid">
     <button data-key="draw" class="ws-primary">${tr("开始绘制", "Draw")}</button>

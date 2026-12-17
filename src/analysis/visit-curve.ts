@@ -182,7 +182,7 @@ function svg<K extends keyof SVGElementTagNameMap>(
   return node;
 }
 
-function chartAt(points: CurvePoint[], time: number) {
+export function chartAt(points: CurvePoint[], time: number) {
   let lo = 0,
     hi = points.length;
   while (lo + 1 < hi) {

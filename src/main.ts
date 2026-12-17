@@ -1,4 +1,5 @@
 import { Camera } from "./camera";
+import { openSweepReplay } from "./analysis/atlas-sweep-ui";
 import { installCompactLayout } from "./compact";
 import { askReplace, fitDrawing, installStart, sampleProject } from "./workspace";
 import { openAnalysis, paintPreview } from "./analysis/editor";
@@ -3313,11 +3314,15 @@ selectEntry(selectedId);
 afterEdit();
 resize();
 restoreView();
+const replayRequested = new URLSearchParams(location.search).get("replay") === "t2";
+const showSweep = () => openSweepReplay(getLang() === "en");
 const start = installStart({
   draw: () => setTool("brush"),
   reference: () => imageInput.click(),
   open: () => fileInput.click(),
   sample: () => void openProject(sampleProject(), true),
   trySample: () => enterAnalysis(true),
-}, !hasProject());
+  sweep: showSweep,
+}, !hasProject() && !replayRequested);
+if (replayRequested) showSweep();
 requestAnimationFrame(frame);

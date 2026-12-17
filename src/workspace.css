@@ -143,6 +143,24 @@ section#workspace-start {
   color: var(--ws-accent);
   margin-left: auto;
 }
+.ws-dialog .ws-sweep {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 12px;
+  padding: 9px 14px;
+  width: 100%;
+  color: var(--ws-accent);
+  background: #1e383d;
+  border-color: #406463;
+  font-weight: 600;
+}
+.ws-sweep small {
+  color: #bcd5d9;
+  font-weight: 400;
+}
 .ws-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
