@@ -14,6 +14,8 @@ export interface VisitPoint extends Pt {
   type: EnemyKind | LootKind | "random";
 }
 export interface VisitConfig {
+  /** T2 only. Omitted means stop at the end of the selected route. */
+  atlasExit?: "Q" | "A" | "B";
   seed: number;
   stage: Stage;
   route: string;
@@ -92,7 +94,23 @@ export interface VisitFrame {
   speed: number;
   radius: number;
 }
+/** Times are absolute seconds from entering the hall, even on a diversion. */
+export interface AtlasJourney {
+  choice: "A" | "B";
+  actual: "A" | "B";
+  ingress: Route;
+  desk?: number;
+  start?: number;
+  take?: number;
+  exit?: number;
+  station?: number;
+  miss?: number;
+  wait: number;
+  resets: number;
+  holds: { kind: "desk" | "wait" | "case"; from: number; to: number }[];
+}
 export interface VisitRun {
+  journey?: AtlasJourney;
   route: Route;
   roll: VisitRoll;
   startM: number;

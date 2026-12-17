@@ -1,4 +1,5 @@
 import { encounterClock } from "./visit-encounters";
+import { atlasMission, atDesk, type AtlasStop } from "./atlas-mission";
 import { motion } from "./model";
 import { distance, floorCast, heading, mix, relative, viewFor, type View } from "./geometry";
 import { box, inside } from "./poi-math";
@@ -106,6 +107,7 @@ interface Stop {
   metres: number;
   rot: number;
   item?: VisitLoot;
+  task?: AtlasStop;
 }
 
 // Only geometry is precomputed. Delays and load changes can shift every
@@ -170,11 +172,26 @@ export function simulateVisit(scene: Scene, route: Route, config: VisitConfig, r
   const { scale, data } = scene;
   const area = config.area ? data.poi.regions.find((r) => r.id === config.area) : undefined;
   if ((config.area && !area) || !(scale > 0 && scene.speed > 0)) return;
-  const { legs, startM, endM } = firstPass(route, scale, area);
-  if (!legs.length || !Number.isFinite(endM)) return;
+  const itinerary = atlasMission(scene, route, config);
+  const { legs, startM, endM: ingressM } = firstPass(itinerary?.journey.ingress ?? route, scale, area);
+  if (!legs.length || !Number.isFinite(ingressM)) return;
+  // A timed region may end the approach before the service desk.
+  const mission = itinerary && atDesk(legs[legs.length - 1].b) ? itinerary : undefined;
+  let endM = ingressM;
 
   const items = roll.items.filter((item) => !area || inside(area, item));
   const stops = plan(scene, legs, startM, items, config.radius);
+  const ingressStops = stops.length;
+  // Plan ordinary pickups only on the way in. Changing the exit replaces
+  // just the suffix, preserving the running walk and the encounter clock.
+  function extendRoute() {
+    if (!mission) return;
+    stops.length = ingressStops;
+    stops[ingressStops - 1].task = "desk";
+    stops.push(...mission.suffix(ingressM));
+    endM = stops[stops.length - 1].metres;
+  }
+  extendRoute();
   const events: VisitEvent[] = [],
     samples: Sample[] = [];
   const enemies = encounterClock(scene, config, roll, events);
@@ -221,7 +238,8 @@ export function simulateVisit(scene: Scene, route: Route, config: VisitConfig, r
       search = undefined;
     }
     while (!search && index < stops.length && metres >= stops[index].metres) {
-      const { item } = stops[index++];
+      const { item, task } = stops[index++];
+      if (task) mission?.arrive(task, time);
       if (!item) continue;
       events.push({ kind: "loot", time, id: item.id, point: player, target: { x: item.x, y: item.y } });
       if (searchSeconds > 0) search = { item, end: time + searchSeconds };
@@ -234,13 +252,16 @@ export function simulateVisit(scene: Scene, route: Route, config: VisitConfig, r
   const budget = Math.max(120, Math.min(3000, Math.floor(60000 / Math.max(1, roll.enemies.length))));
   const heavySpeed = data.gait === "run" ? data.profile.heavyRun : data.profile.heavyWalk;
   const minSpeed = config.dynamicLoad ? Math.min(speed, heavySpeed || speed) : speed;
-  const upper = (endM - startM) / minSpeed + (stops.length - legs.length) * searchSeconds + (config.combat ? 12.5 : 0);
+  const upper = (endM - startM) / minSpeed + (ingressStops - legs.length) * searchSeconds +
+    (config.combat ? 12.5 : 0) + (mission ? 15 : 0);
   const step = Math.max(0.05, upper / budget);
   let tick = 1;
   while (true) {
     if (hp > 0 && !walk) arrive();
-    const finished = hp <= 0 || (!search && index >= stops.length);
-    const direction = stops[search ? index - 1 : index]?.rot ?? stops[stops.length - 1].rot;
+    if (hp > 0 && mission?.update(time)) extendRoute();
+    const holding = mission?.holding;
+    const finished = hp <= 0 || (!search && !holding && index >= stops.length);
+    const direction = stops[search || holding ? index - 1 : index]?.rot ?? stops[stops.length - 1].rot;
     const state = enemies.sample(time, player, direction, hp, radius, finished, (rot) =>
       playerView(scene, player, rot),
     );
@@ -268,11 +289,12 @@ export function simulateVisit(scene: Scene, route: Route, config: VisitConfig, r
     if (finished) break;
 
     const next = stops[index];
-    if (!drain && !search && !walk)
+    if (!drain && !search && !walk && !holding)
       walk = { a: player, start: time, metres, end: time + (next.metres - metres) / speed };
-    const limit = drain ? time + hp / drain : search ? search.end : walk!.end;
+    const limit = drain ? time + hp / drain : search ? search.end : walk?.end ?? Infinity;
+    const deadline = mission?.boundary(time, !!drain) ?? Infinity;
     while (tick * step <= time) tick++;
-    const until = Math.min(limit, state.boundary, actors.length ? tick * step : Infinity);
+    const until = Math.min(limit, deadline, state.boundary, actors.length ? tick * step : Infinity);
     const dt = until - time;
     if (!(dt > 0) || !Number.isFinite(dt)) return;
     if (state.spot) append("spot", time, until);
@@ -284,6 +306,7 @@ export function simulateVisit(scene: Scene, route: Route, config: VisitConfig, r
     if (drain) append("fight", time, until);
     if (searching) append("loot", time, until);
 
+    mission?.advance(time, until);
     enemies.advance(dt);
     if (drain) {
       hp = until === limit || hp - dt * drain < 1e-9 ? 0 : hp - dt * drain;
@@ -313,5 +336,13 @@ export function simulateVisit(scene: Scene, route: Route, config: VisitConfig, r
     }
     return knots;
   };
-  return { route, roll, startM, endM, duration: time, events, tracks, outcome: hp > 0 ? "complete" : "down", step, at, actorTrace };
+  const journey = mission?.journey;
+  const fullRoute = journey ? {
+    ...journey.ingress,
+    points: [...journey.ingress.points, ...stops.slice(ingressStops).map((s) => s.point)],
+  } : route;
+  return {
+    ...(journey && { journey }), route: fullRoute, roll, startM, endM, duration: time,
+    events, tracks, outcome: hp > 0 ? "complete" : "down", step, at, actorTrace,
+  };
 }

@@ -104,11 +104,17 @@ Green shows the player's view, blue-gray marks occluded angles and red shows ene
 
 ### POI runs
 
-**Try outside support at the terminal.** Open **Analysis → POI runs → Atlas demo** and choose **View spawns**. The hall always gets one guard from posts #1–#3. A separate draw selects one outside guard from the south walk, shuttle stop and far south walk. Four of eight loot spots are filled. The quest case is separate. Choose **Back to run** to see the draw. Exiting the demo restores your project.
+**Deliver the yellow case.** Go to **Analysis → POI runs → Atlas demo**. Pick an approach and then a case route. The hall and outside each draw one guard from three posts. Four of eight ordinary loot spots are filled. Health, load, pursuit and support carry over at the desk.
 
-1. Try **South support** or **East support**. Turn off **Player view** to check the alert, departure, door crossing and fight times. Pink dots connect the caller and recipient. Pink dashes trace the response route.
-2. In **Inside + outside**, toggle only **Support** to compare the same two guards with and without a call. Choose **Inside only** to remove the outside guard. Keeping the seed preserves the hall guard and all four items.
-3. Switch the east detour to **East direct**. A responder may enter the building and still miss the player. Timing stops at desk Q, before the player waits for or collects the quest case.
+| Plan | After service desk Q |
+| --- | --- |
+| To Q only | Stop at the desk to review the approach |
+| A West → S | Finish picking up the case within four seconds of activation and exit south. Miss the window and divert to B |
+| B East → E | Meet the case in the east 12 seconds after activation, then exit east to shuttle stop T |
+
+Hold for two seconds to start the carousel and one second to collect the case. A fight resets the current hold while the carousel keeps moving. No further ordinary loot is collected after Q. The case adds no load.
+
+Turn off **Player view** to compare both plans with support on and off. The report shows total time, Q to T and remaining HP. Select a time to replay it. Try **South direct**, Mid stage and an empty pack with seed **58** for a missed A pickup. Switch to **71** and B to see how a fight can overlap the wait.
 
 The outside guard uses 0.25× hearing to help distinguish footsteps from calls for help. The default call radius is 22 m with a 0.8 s delay. These are design assumptions.
 

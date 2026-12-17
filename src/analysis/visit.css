@@ -166,6 +166,64 @@
 .an-editor .vr-atlas .vr-atlas-run:hover {
   background: #50384a;
 }
+.an-editor .vr-atlas-exit button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-inline: 2px;
+  font-size: 12px;
+}
+.an-editor .vr-atlas-exit [data-visit="atlas-A"].is-on {
+  color: #ffdb81;
+  background: #3a3021;
+  border-color: #a87d49;
+}
+.an-editor .vr-atlas-exit [data-visit="atlas-B"].is-on {
+  color: #91dcff;
+  background: #1d3646;
+  border-color: #488bae;
+}
+.vr-journey {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding: 9px 8px;
+  border-radius: 7px;
+  background: #172934;
+  border: 1px solid #395860;
+}
+.vr-journey .an-row {
+  justify-content: space-between;
+}
+.vr-journey strong {
+  color: var(--an-mint);
+}
+.vr-atlas-steps {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 3px;
+}
+.an-editor .vr-atlas-steps button {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  padding: 4px 0;
+  font-size: 11px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.vr-atlas-steps time {
+  color: #92eacf;
+}
+.an-editor .vr-atlas-miss {
+  color: #ffd07a;
+  font-size: 12px;
+  background: #443421;
+  border-color: #85704c;
+}
+.vr-atlas-report strong {
+  display: block;
+  color: #ffb0df;
+}
 .vr-atlas-report {
   font-size: 12px;
   color: #f1d4e6;

@@ -105,6 +105,7 @@ export function normalizeVisit(v?: unknown): VisitConfig {
     points.push({ id: key, kind, type: t, x, y });
   }
   return {
+    ...(o.atlasExit === "A" || o.atlasExit === "B" || o.atlasExit === "Q" ? { atlasExit: o.atlasExit } : {}),
     seed: Math.round(num(o.seed, 42, 1, 2147483647)),
     stage: o.stage === "early" || o.stage === "late" ? o.stage : "mid",
     selection: o.selection === "quota" ? "quota" : "chance",

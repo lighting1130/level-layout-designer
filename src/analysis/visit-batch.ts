@@ -1,5 +1,6 @@
 import type { Scene, Route } from "./types";
 import type { EnemyKind, Stage, VisitConfig, VisitRun } from "./visit-types";
+import { atlasResponse } from "./atlas-response";
 import { rollVisit } from "./visit-rules";
 import { simulateVisit } from "./visit-sim";
 import { visitCurve, type VisitCurve } from "./visit-curve";
@@ -8,6 +9,8 @@ export const stages: Stage[] = ["early", "mid", "late"];
 export const nextSeed = (seed: number, step = 1) => ((seed - 1 + step) % 2147483647) + 1;
 export const sampleSize = 20;
 export interface VisitSample {
+  journey?: VisitRun["journey"];
+  outside?: ReturnType<typeof atlasResponse>;
   stage: Stage;
   seed: number;
   time?: number;
@@ -48,6 +51,7 @@ export function summarize(run: VisitRun, stage: Stage, seed: number, threshold: 
     maxFighting = Math.max(maxFighting, run.at(time).fighting.length);
   }
   return {
+    ...(run.journey && { journey: run.journey, outside: atlasResponse(run) }),
     stage,
     seed,
     time: first?.time,

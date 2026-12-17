@@ -83,6 +83,8 @@ export interface Analysis {
 export interface Scene {
   /** Optional order for filling fixed-count enemy groups in a built-in scene. */
   visitGroupOrder?: readonly string[];
+  /** Only the built-in T2 scene supplies the quest and exterior route geometry. */
+  atlasTerminal?: boolean;
   cells: Cell[];
   vectors: VectorShape[];
   icons: MapIcon[];

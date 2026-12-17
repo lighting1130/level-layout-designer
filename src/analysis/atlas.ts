@@ -2,12 +2,17 @@ import type { Category, Scene } from "./types";
 import { createActor, motion, sanitizeAnalysis } from "./model";
 import { atlasFloor } from "./atlas-floor";
 
+const point = (x: number, y: number) => ({ x: x * 32, y: y * 32 });
+export const atlasPoint = {
+  Q: point(8, 12), A: point(8, 18), B: point(32, 18),
+  S: point(8, 32), E: point(40, 18), T: point(44, 24),
+};
+
 // T2 drawing. Coordinates in metres from the north-west corner, north up.
 // The carousel's A/B task case is not one of the eight ordinary loot slots.
 export function atlasExample(en: boolean): Scene {
   const data = sanitizeAnalysis();
   const name = (cn: string, english: string) => en ? english : cn;
-  const point = (x: number, y: number) => ({ x: x * 32, y: y * 32 });
   data.profile.name = "T2";
   data.gait = "run";
   data.weight = 0;
@@ -45,10 +50,11 @@ export function atlasExample(en: boolean): Scene {
   ];
   const slots = [[9.65,4.75],[14.3,3.95],[38.15,6.1],[1.5,22.4],[13.2,29.55],[26.3,25.2],[38.5,27.85],[34.15,15.15]];
   data.visit = {
-    ...data.visit, selection: "quota", enemyCount: 2, lootCount: 4, seed: 58, route: "south-search", support: true,
+    ...data.visit, atlasExit: "A", selection: "quota", enemyCount: 2, lootCount: 4, seed: 58, route: "south-search", support: true,
     points: slots.map(([x,y],i) => ({ ...point(x,y), id: "m"+(i+1), kind: "loot", type: "random" })),
   };
   return {
+    atlasTerminal: true,
     visitGroupOrder: ["hall", "outside"],
     data, vectors: atlasFloor(), cells: [], notes: [], images: [],
     icons: [
