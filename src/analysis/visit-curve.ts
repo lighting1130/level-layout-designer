@@ -21,7 +21,7 @@ const calm = 30,
 // Design estimate, independent of replay speed. Sweep actual state changes
 // and interpolate damage between fight boundaries, without replaying actors.
 export function visitCurve(run: VisitRun, threshold: number): VisitCurve {
-  const { duration, events } = run;
+  const { duration, events, journey } = run;
   const tracks = { ...run.tracks, support: run.tracks.support ?? [] };
   const times = new Set<number>([0, duration]);
   const steps = Math.min(1500, Math.ceil(duration * 10));
@@ -42,6 +42,8 @@ export function visitCurve(run: VisitRun, threshold: number): VisitCurve {
     if (event.time + 1 < duration && ["pickup", "escape", "defeat"].includes(event.kind)) times.add(event.time + 1);
     if (event.hp !== undefined) health.push({ time: event.time, hp: event.hp });
   }
+  // Taking the quest case changes burden without adding an ordinary loot event.
+  if (journey?.take !== undefined && journey.weightAfter !== journey.weightBefore) boundary(journey.take);
 
   const points: CurvePoint[] = [];
   const initial = run.at(0);
@@ -71,6 +73,7 @@ export function visitCurve(run: VisitRun, threshold: number): VisitCurve {
       if (event.kind === "pickup" && event.weight !== undefined) weight = event.weight;
       if (event.kind === "pickup" || event.kind === "escape" || event.kind === "defeat") release = event;
     }
+    if (journey?.take === time && journey.weightAfter !== undefined) weight = journey.weightAfter;
     while (healthIndex < health.length && health[healthIndex].time <= time) hp = health[healthIndex++].hp;
     const fight = active("fight", time),
       chase = active("chase", time),

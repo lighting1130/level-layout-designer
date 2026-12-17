@@ -16,6 +16,8 @@ export interface VisitPoint extends Pt {
 export interface VisitConfig {
   /** T2 only. Omitted means stop at the end of the selected route. */
   atlasExit?: "Q" | "A" | "B";
+  /** T2 case load in percentage points of capacity, separate from ordinary loot. */
+  caseLoad?: number;
   seed: number;
   stage: Stage;
   route: string;
@@ -102,6 +104,8 @@ export interface AtlasJourney {
   desk?: number;
   start?: number;
   take?: number;
+  weightBefore?: number;
+  weightAfter?: number;
   exit?: number;
   station?: number;
   miss?: number;

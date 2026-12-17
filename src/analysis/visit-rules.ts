@@ -74,6 +74,8 @@ const idOf = (v: unknown) =>
     : "";
 const num = (v: unknown, alt: number, min = 0, max = 100) =>
   typeof v === "number" && Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : alt;
+export const DEFAULT_CASE_LOAD = 10;
+export const normalizeCaseLoad = (value: unknown) => num(value, DEFAULT_CASE_LOAD);
 const coordinate = (v: unknown): v is number => typeof v === "number" && Math.abs(v) < 1e13;
 
 export function normalizeVisit(v?: unknown): VisitConfig {
@@ -106,6 +108,7 @@ export function normalizeVisit(v?: unknown): VisitConfig {
   }
   return {
     ...(o.atlasExit === "A" || o.atlasExit === "B" || o.atlasExit === "Q" ? { atlasExit: o.atlasExit } : {}),
+    caseLoad: normalizeCaseLoad(o.caseLoad),
     seed: Math.round(num(o.seed, 42, 1, 2147483647)),
     stage: o.stage === "early" || o.stage === "late" ? o.stage : "mid",
     selection: o.selection === "quota" ? "quota" : "chance",

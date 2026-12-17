@@ -4,12 +4,12 @@ import { curveReasons, renderCurve } from "./visit-curve";
 import type { Camera } from "../camera";
 import type { Panel } from "./panels";
 import type { Pt, Scene } from "./types";
-import { uid } from "./model";
+import { motion, uid } from "./model";
 import { drawVisit, outdoorColor, supportColor } from "./visit-draw";
 import { setEntryView } from "./sample";
 import { atlasReport, atlasResponse } from "./atlas-response";
-import { atlasComparison } from "./atlas-comparison";
-import { normalizeVisit, rollVisit, visitCandidates, enemyName, lootName, enemyColor } from "./visit-rules";
+import { atlasComparison, caseChange } from "./atlas-comparison";
+import { DEFAULT_CASE_LOAD, normalizeVisit, rollVisit, visitCandidates, enemyName, lootName, enemyColor } from "./visit-rules";
 import { simulateVisit } from "./visit-sim";
 import { compareVisits, stages, stats, summarize, nextSeed, sampleSize, type VisitSample } from "./visit-batch";
 import type { Stage, EnemyKind, LootKind, VisitConfig, VisitEvent, VisitPoint, VisitRun } from "./visit-types";
@@ -679,7 +679,7 @@ export class VisitPanel {
     const report = (this.report = el(root, "div", "", "vr-report"));
     report.hidden = this.blind;
     curtain.hidden = !report.hidden;
-    if (atlas && !this.blind && run.journey) this.journeyReport(report, run.journey, seek);
+    if (atlas && !this.blind && run.journey) this.journeyReport(report, run.journey, scene, seek);
     if (atlas && !this.blind && c.enemyCount === 2) {
       const outside = atlasReport(run, en);
       if (outside) {
@@ -704,7 +704,7 @@ export class VisitPanel {
     });
     this.compare(report, scene, c, run, names, t);
   }
-  private journeyReport(parent: HTMLElement, j: NonNullable<VisitRun["journey"]>, seek: (time: number) => void) {
+  private journeyReport(parent: HTMLElement, j: NonNullable<VisitRun["journey"]>, scene: Scene, seek: (time: number) => void) {
     const tr = this.tr;
     const block = el(parent, "div", "", "vr-journey");
     block.dataset.visit = "atlas-journey";
@@ -734,6 +734,23 @@ export class VisitPanel {
       const b = btn(block, tr("错过 A，改去 B", "Missed A, diverted to B") + " · " + timeText(miss), () => seek(miss), "vr-atlas-miss");
       b.dataset.visit = "atlas-miss";
     }
+    const threshold = scene.data.profile.threshold;
+    const change = caseChange(j, threshold);
+    if (change) {
+      const { before: weightBefore, after: weightAfter, crossed } = change;
+      const label = crossed ? tr("取箱后超重", "Heavy after pickup")
+        : weightBefore >= threshold ? tr("取箱前已超重", "Already heavy") : tr("取箱前后", "Case pickup");
+      const load = el(block, "div", "", "vr-case-result");
+      load.dataset.visit = "atlas-load";
+      el(load, "b", label + " · " + numberText(weightBefore) + "% → " + numberText(weightAfter) + "%");
+      if (crossed) {
+        load.classList.add("vr-crossed");
+        const before = motion({ ...scene.data, weight: weightBefore });
+        const after = motion({ ...scene.data, weight: weightAfter });
+        el(load, "span", numberText(before.speed) + " → " + numberText(after.speed) + " m/s" +
+          tr(" · 脚步 ", " · Noise ") + numberText(before.radius) + " → " + numberText(after.radius) + " m");
+      }
+    }
     el(
       block, "small",
       tr("等箱 ", "Wait ") + timeText(j.wait) + tr(" · 操作中断 ", " · Hold resets ") + j.resets +
@@ -756,6 +773,22 @@ export class VisitPanel {
       help(root, tr("同时开启交战和追击，附近敌人才会支援。", "Enable Combat and Pursuit to allow support calls."));
     }
     const { weight, profile } = scene.data;
+    if (t.demo === "atlas" && c.atlasExit !== "Q") {
+      const line = row(root);
+      const value = c.caseLoad ?? DEFAULT_CASE_LOAD;
+      const field = input(line, tr("黄箱占容量 %", "Case load %"), value, 0, 100,
+        (n) => commit((o) => (o.visit.caseLoad = n)), 0.1);
+      field.dataset.visit = "caseLoad";
+      field.disabled = !c.dynamicLoad;
+      const note = el(line, "div", "", "an-help vr-case-note");
+      if (c.dynamicLoad) {
+        const kg = Number((45 * value / 100).toFixed(3));
+        el(note, "b", kg + tr(" kg（按 45 kg 容量）", " kg in a 45 kg pack"));
+        el(note, "div", tr("取箱后 ≥ ", "Heavy at ≥ ") + numberText(profile.threshold) + tr("% 超重", "% load"));
+      } else {
+        note.textContent = tr("开启动态负重后计入黄箱。", "Enable Auto load to count the case.");
+      }
+    }
     const settings = section(
       root,
       tr("遭遇与拾取", "Encounters") +
@@ -872,6 +905,7 @@ export class VisitPanel {
     const defaults = normalizeVisit();
     btn(settings, tr("恢复遭遇与拾取默认值", "Reset encounter defaults"), () =>
       commit((o) => {
+        if (t.demo === "atlas") o.visit.caseLoad = DEFAULT_CASE_LOAD;
         const { combat, pursuit, dynamicLoad, loads, chaseSeconds, searchRadius, searchSeconds, fightSeconds } =
           defaults;
         Object.assign(o.visit, {
@@ -1112,8 +1146,9 @@ export class VisitPanel {
       box.replaceChildren();
       const head = row(box);
       el(head, "strong", tr("各档 20 局", "20 per stage"));
-      btn(head, tr("曲线 CSV", "Curves CSV"), () => saveSamples(rows, en, names, true)).dataset.visit = "curves-csv";
-      btn(head, tr("导出 CSV", "Save CSV"), () => saveSamples(rows, en, names)).dataset.visit = "csv";
+      const threshold = scene.data.profile.threshold;
+      btn(head, tr("曲线 CSV", "Curves CSV"), () => saveSamples(rows, en, names, threshold, true)).dataset.visit = "curves-csv";
+      btn(head, tr("导出 CSV", "Save CSV"), () => saveSamples(rows, en, names, threshold)).dataset.visit = "csv";
       const table = el(box, "table");
       const header = table.createTHead().insertRow();
       for (const v of [
@@ -1229,7 +1264,7 @@ export class VisitPanel {
   }
 }
 
-function saveSamples(rows: VisitSample[], en: boolean, names: Record<Stage, string>, curves = false) {
+function saveSamples(rows: VisitSample[], en: boolean, names: Record<Stage, string>, threshold: number, curves = false) {
   if (curves) {
     const reasons = curveReasons(en);
     const labels = en ? "Stage,Seed,Time (s),Tension (0-100),Driver" : "阶段,种子,时间秒,紧张度（0至100）,影响因素";
@@ -1245,13 +1280,14 @@ function saveSamples(rows: VisitSample[], en: boolean, names: Record<Stage, stri
   }
   const mission = rows.some((r) => r.journey);
   const extra = en
-    ? ",Plan,Case,Desk (s),Activated (s),Missed A (s),Case taken (s),Wait (s),Hold resets,Exit,Left building (s),Shuttle (s),Desk to shuttle (s),Outside actor,Response (s),Fight (s),Joined via support"
-    : ",计划取箱口,实际取箱口,抵达Q秒,启动完成秒,错过A秒,取箱完成秒,净等箱秒,按住中断次数,实际出口,出楼秒,接驳站秒,Q到T用时秒,楼外角色,楼外支援出发秒,楼外角色交战秒,楼外支援参战";
+    ? ",Plan,Case,Desk (s),Activated (s),Missed A (s),Case taken (s),Wait (s),Hold resets,Exit,Left building (s),Shuttle (s),Desk to shuttle (s),Outside actor,Response (s),Fight (s),Joined via support,Case added (pp),Before case %,After case %,Heavy threshold %,Newly heavy at pickup"
+    : ",计划取箱口,实际取箱口,抵达Q秒,启动完成秒,错过A秒,取箱完成秒,净等箱秒,按住中断次数,实际出口,出楼秒,接驳站秒,Q到T用时秒,楼外角色,楼外支援出发秒,楼外角色交战秒,楼外支援参战,黄箱实增百分点,取箱前负重%,取箱后负重%,超重阈值%,因取箱超重";
   const title = en
     ? "Stage,Seed,First sight (s),Enemy,Heard (s),Seen (s),Loot,Rare,Duration (s),Distance (m),Outcome,Chases,Fights,Combat (s),Defeated,End HP,End load %,Peak,Peak (s),Mean tension,Calm (s),Enemy sweeps,Enemy sweep (s),Reacquisitions,Alerts,Support departures,Support fights,Support (s),Peak simultaneous opponents"
     : "阶段,种子,首次目击秒,首次目击类型,被听见秒,被看见秒,拾取件数,其中稀有,总秒数,已走米数,结果,追击次数,交战次数,交战秒数,击败数量,剩余生命,最终负重百分比,紧张峰值,峰值秒,平均紧张度,放松秒数,敌人搜寻次数,敌人搜寻秒数,重新发现次数,收到求援次数,支援出发次数,支援参战次数,支援秒数,同时交战人数峰值";
-  const data = rows.map((r) =>
-    [
+  const data = rows.map((r) => {
+    const change = caseChange(r.journey, threshold);
+    return [
       names[r.stage],
       r.seed,
       r.time?.toFixed(2),
@@ -1298,9 +1334,14 @@ function saveSamples(rows: VisitSample[], en: boolean, names: Record<Stage, stri
         r.outside?.sent?.toFixed(2),
         r.outside?.fight?.toFixed(2),
         r.outside && Number(r.outside.joined),
+        change?.added.toFixed(2),
+        change?.before.toFixed(2),
+        change?.after.toFixed(2),
+        threshold.toFixed(2),
+        change && Number(change.crossed),
       ] : []),
-    ].join(","),
-  );
+    ].join(",");
+  });
   downloadCSV("poi-runs-" + rows[0].seed, [title + (mission ? extra : ""), ...data]);
 }
 function downloadCSV(name: string, lines: string[]) {
